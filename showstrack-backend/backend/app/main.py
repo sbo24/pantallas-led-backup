@@ -10,7 +10,7 @@ import asyncpg
 import os
 
 # Importar routers
-from app.routers import auth_router, admin_router, public_router
+from app.routers import auth_router, admin_router, public_router, vnnox_router
 
 app = FastAPI(
     title="ShowsTrack API", 
@@ -36,6 +36,7 @@ app.add_middleware(
 app.include_router(auth_router)
 app.include_router(admin_router)
 app.include_router(public_router)
+app.include_router(vnnox_router)
 
 class HealthResponse(BaseModel):
     status: str

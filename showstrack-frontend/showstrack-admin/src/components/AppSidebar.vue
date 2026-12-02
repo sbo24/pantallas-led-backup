@@ -74,6 +74,16 @@
         Vista de Operador
       </router-link>
 
+      <!-- VNNOX Screens -->
+      <router-link
+        to="/vnnox"
+        class="group flex items-center px-3 py-2.5 text-sm font-medium rounded-md"
+        :class="isCurrentRoute('/vnnox') ? activeClasses : inactiveClasses"
+      >
+        <TvIcon class="mr-3 h-5 w-5 flex-shrink-0" />
+        Pantallas VNNOX
+      </router-link>
+
       <!-- Settings -->
       <router-link
         to="/settings"
@@ -119,7 +129,8 @@ import {
   Cog6ToothIcon,
   UserIcon,
   ChevronRightIcon,
-  ComputerDesktopIcon
+  ComputerDesktopIcon,
+  TvIcon
 } from '@heroicons/vue/24/outline'
 import { useAuthStore } from '@/stores/auth'
 import { useAlertsStore } from '@/stores/alerts'

@@ -34,206 +34,32 @@
     </div>
 
     <div v-else class="control-body">
-      <!-- MODO GLOBAL DE EMISIÓN: INTERCALADO VS SOLO IFRAME -->
-      <div class="interleave-mode-card">
-        <div class="card-title-row">
-          <div class="title-with-icon">
-            <span class="card-icon">🔀</span>
-            <div>
-              <h4 class="card-heading">Planificación de Emisión: Intercalado vs Horario Fijo</h4>
-              <p class="card-subheading">
-                Configura qué días de la semana se intercalan las imágenes con los horarios y qué días la pantalla pública muestra <strong>únicamente el Horario (Iframe fijo)</strong>.
-              </p>
-            </div>
-          </div>
-
-          <!-- Indicador en vivo de estado para hoy -->
-          <div 
-            class="today-status-badge" 
-            :class="isRotationActiveToday ? 'badge-interleaved' : 'badge-fixed-iframe'"
-          >
-            <span class="status-dot"></span>
-            <span class="status-label">
-              {{ isRotationActiveToday ? '🟢 HOY: Intercalado Activo (Horario + Imágenes)' : '🔒 HOY: Solo Horario Fijo (Iframe continuo)' }}
-            </span>
-          </div>
-        </div>
-
-        <!-- Opciones de Modo Principal -->
-        <div class="mode-options-grid">
-          <!-- Modo 1: Todos los días -->
-          <label 
-            class="mode-option-card" 
-            :class="{ 'is-selected': config.rotation_days_mode === 'always' }"
-          >
-            <input 
-              type="radio" 
-              value="always" 
-              v-model="config.rotation_days_mode" 
-              class="mode-radio" 
-            />
-            <div class="mode-card-content">
-              <div class="mode-card-header">
-                <span class="mode-icon">⚡</span>
-                <span class="mode-title">Intercalar Todos los Días</span>
-              </div>
-              <p class="mode-desc">
-                La rotación alterna continuamente entre el horario en vivo y las diapositivas de imágenes durante toda la semana.
-              </p>
-            </div>
-          </label>
-
-          <!-- Modo 2: Días específicos -->
-          <label 
-            class="mode-option-card" 
-            :class="{ 'is-selected': config.rotation_days_mode === 'specific_days' }"
-          >
-            <input 
-              type="radio" 
-              value="specific_days" 
-              v-model="config.rotation_days_mode" 
-              class="mode-radio" 
-            />
-            <div class="mode-card-content">
-              <div class="mode-card-header">
-                <span class="mode-icon">📅</span>
-                <span class="mode-title">Días Específicos para Intercalar</span>
-              </div>
-              <p class="mode-desc">
-                Activa el intercalado solo los días seleccionados (ej. fines de semana). En los demás días se muestra <strong>solo el horario (Iframe fijo)</strong>.
-              </p>
-            </div>
-          </label>
-
-          <!-- Modo 3: Solo Horario Fijo -->
-          <label 
-            class="mode-option-card" 
-            :class="{ 'is-selected': config.rotation_days_mode === 'disabled' }"
-          >
-            <input 
-              type="radio" 
-              value="disabled" 
-              v-model="config.rotation_days_mode" 
-              class="mode-radio" 
-            />
-            <div class="mode-card-content">
-              <div class="mode-card-header">
-                <span class="mode-icon">🔒</span>
-                <span class="mode-title">Solo Horario Fijo (Iframe Solo)</span>
-              </div>
-              <p class="mode-desc">
-                Desactiva el intercalado por completo: la pantalla pública mantendrá siempre los horarios en vivo en pantalla completa sin emitir imágenes.
-              </p>
-            </div>
-          </label>
-        </div>
-
-        <!-- Panel desplegable cuando se selecciona 'Días específicos' -->
-        <div v-if="config.rotation_days_mode === 'specific_days'" class="specific-days-panel">
-          <div class="specific-days-header">
-            <span class="panel-section-title">📆 Elige qué días quieres ACTIVAR el intercalado con imágenes:</span>
-            <div class="quick-preset-buttons">
-              <button type="button" @click="setGlobalDaysPreset('weekend')" class="btn-preset">
-                🎉 Fin de semana (Vie-Dom)
-              </button>
-              <button type="button" @click="setGlobalDaysPreset('weekdays')" class="btn-preset">
-                💼 Laborables (Lun-Jue)
-              </button>
-              <button type="button" @click="setGlobalDaysPreset('all')" class="btn-preset">
-                🌐 Todos los días
-              </button>
-            </div>
-          </div>
-
-          <!-- Botones toggle interactivos para cada día de la semana -->
-          <div class="weekdays-chips-row">
-            <button 
-              v-for="day in WEEKDAYS" 
-              :key="'global-day-' + day.value"
-              type="button" 
-              class="global-day-chip"
-              :class="{ 
-                'is-active': isGlobalDayActive(day.value),
-                'is-today': isToday(day.value)
-              }"
-              @click="toggleGlobalDay(day.value)"
-              :title="isGlobalDayActive(day.value) ? 'Clic para dejar solo iframe este día' : 'Clic para activar intercalado este día'"
-            >
-              <span class="day-chip-name">{{ day.label }}</span>
-              <span class="day-chip-status">
-                {{ isGlobalDayActive(day.value) ? '🔀 Intercala' : '🔒 Solo Iframe' }}
-              </span>
-              <span v-if="isToday(day.value)" class="day-today-indicator">HOY</span>
-            </button>
-          </div>
-
-          <!-- Resumen explicativo de la distribución semanal -->
-          <div class="days-summary-box">
-            <div class="summary-line">
-              <span class="summary-tag tag-interleaving">🔀 Días con intercalado (Horario + Imágenes):</span>
-              <span class="summary-text">{{ activeDaysText }}</span>
-            </div>
-            <div class="summary-line">
-              <span class="summary-tag tag-fixed-iframe">🔒 Días con SOLO HORARIO FIJO (Iframe):</span>
-              <span class="summary-text">{{ inactiveDaysText }}</span>
-            </div>
-          </div>
-
-          <!-- Restricción horaria opcional dentro de los días activos -->
-          <div class="hours-restriction-row">
-            <div class="hours-switch-title">
-              <span class="clock-icon">⏰</span>
-              <span>En los días de intercalado seleccionados:</span>
-            </div>
-            <div class="hours-options">
-              <label class="radio-chip">
-                <input 
-                  type="radio" 
-                  :value="true" 
-                  v-model="config.rotation_all_day" 
-                />
-                <span>Intercalar todo el día</span>
-              </label>
-              <label class="radio-chip">
-                <input 
-                  type="radio" 
-                  :value="false" 
-                  v-model="config.rotation_all_day" 
-                />
-                <span>Solo en franja horaria</span>
-              </label>
-            </div>
-
-            <div v-if="!config.rotation_all_day" class="time-inputs-container">
-              <div class="time-field">
-                <span class="time-label">Desde:</span>
-                <input type="time" v-model="config.rotation_start_time" class="time-input" />
-              </div>
-              <div class="time-field">
-                <span class="time-label">Hasta:</span>
-                <input type="time" v-model="config.rotation_end_time" class="time-input" />
-              </div>
-              <span class="time-hint">Fuera de esta franja horaria, la pantalla mantendrá automáticamente solo el iframe fijo.</span>
-            </div>
-          </div>
-        </div>
-      </div>
-
       <!-- Secuencia en vivo y pipeline -->
       <div class="sequence-panel">
         <div class="sequence-header">
           <span class="sequence-title">🔄 Secuencia de Emisión en Vivo</span>
           <span class="sequence-counter" :class="{ 'counter-fixed': !isRotationActiveToday }">
-            {{ isRotationActiveToday ? `${activeSequence.length} elemento(s) intercalado(s)` : '🔒 Solo Horario Fijo' }}
+            <template v-if="!isRotationActiveToday">
+              ⏸️ Rotación Pausada (Solo Horario)
+            </template>
+            <template v-else-if="scheduleConfig.enabled && enabledImagesCount > 0">
+              🔀 Intercalado automático ({{ activeSequence.length }} pases)
+            </template>
+            <template v-else-if="!scheduleConfig.enabled && enabledImagesCount > 0">
+              🖼️ Solo Imágenes ({{ enabledImagesCount }} activa(s))
+            </template>
+            <template v-else>
+              🕒 Solo Horario (Iframe)
+            </template>
           </span>
         </div>
 
         <div v-if="!isRotationActiveToday" class="pipeline-fixed-banner">
-          🔒 <strong>Modo Horario Fijo Activo:</strong> Hoy la pantalla pública mantiene el Horario (Iframe) de forma permanente sin rotar imágenes, según la programación establecida arriba.
+          ⏸️ <strong>Rotación Pausada:</strong> La pantalla pública muestra únicamente el Horario (Iframe) de forma permanente. Activa <em>Rotación Activa</em> arriba para emitir las diapositivas programadas.
         </div>
 
         <div class="sequence-pipeline">
-          <template v-for="(item, idx) in activeSequence" :key="item.id || idx">
+          <template v-for="(item, idx) in activeSequence" :key="(item.id || 'seq') + '-' + idx">
             <div 
               class="pipeline-node"
               :class="{
@@ -248,15 +74,174 @@
             <span v-if="idx < activeSequence.length - 1" class="pipeline-arrow">➔</span>
           </template>
           <div v-if="activeSequence.length === 0" class="pipeline-empty">
-            ⚠️ No hay ninguna diapositiva activa para este momento. Solo se mostrará el horario fijo.
+            ⚠️ No hay ninguna diapositiva ni horario activo. Activa el Horario (Iframe) o al menos una imagen.
           </div>
         </div>
       </div>
 
-      <!-- Barra de herramientas para añadir pases, subir imágenes e intercalar -->
+      <!-- Tarjeta única del Horario (Iframe) -->
+      <div class="section-block-label">
+        <span>🕒 Horario de Espectáculos (Iframe en Vivo)</span>
+        <span class="section-block-hint">
+          {{ scheduleConfig.enabled
+            ? 'Se intercala automáticamente entre cada imagen activa (sin repetirse seguido).'
+            : 'Desactivado: la pantalla mostrará únicamente las imágenes activas.' }}
+        </span>
+      </div>
+
+      <div
+        class="item-card card-schedule"
+        :class="{ 'card-disabled': !scheduleConfig.enabled }"
+      >
+        <!-- Miniatura / Identificador visual -->
+        <div class="item-visual-column">
+          <div class="schedule-visual-box" title="Iframe de Horarios en Vivo">
+            <span class="schedule-symbol">🕒</span>
+            <span class="schedule-pill">IFRAME VIVO</span>
+          </div>
+        </div>
+
+        <!-- Configuración única del Iframe -->
+        <div class="item-main-column">
+          <div class="item-card-header">
+            <div class="title-editor">
+              <span class="type-tag tag-schedule">Horario Iframe</span>
+              <input 
+                type="text" 
+                v-model="scheduleConfig.title" 
+                class="title-input"
+                placeholder="Nombre del horario..."
+              />
+            </div>
+
+            <div class="item-card-actions">
+              <label class="item-toggle-label">
+                <input type="checkbox" v-model="scheduleConfig.enabled" class="checkbox-status" />
+                <span class="status-indicator" :class="scheduleConfig.enabled ? 'is-active' : 'is-paused'">
+                  {{ scheduleConfig.enabled ? 'Activo (Intercala)' : 'Desactivado (Solo Imágenes)' }}
+                </span>
+              </label>
+            </div>
+          </div>
+
+          <div class="item-settings-grid">
+            <!-- Duración en segundos -->
+            <div class="setting-box duration-box">
+              <label class="setting-label">⏱️ Tiempo Pantalla</label>
+              <div class="input-unit-wrapper">
+                <input 
+                  type="number" 
+                  v-model.number="scheduleConfig.duration_seconds" 
+                  min="5" 
+                  max="300"
+                  class="number-input"
+                />
+                <span class="unit-text">segundos</span>
+              </div>
+            </div>
+
+            <!-- Programación Horaria -->
+            <div class="setting-box schedule-hours-box">
+              <label class="setting-label">⏰ Horario de Emisión</label>
+              <div class="radio-options-row">
+                <label class="radio-chip">
+                  <input 
+                    type="radio" 
+                    name="mode-schedule-master" 
+                    :value="true" 
+                    v-model="scheduleConfig.all_day" 
+                  />
+                  <span>Todo el día</span>
+                </label>
+                <label class="radio-chip">
+                  <input 
+                    type="radio" 
+                    name="mode-schedule-master" 
+                    :value="false" 
+                    v-model="scheduleConfig.all_day" 
+                  />
+                  <span>Horas específicas</span>
+                </label>
+              </div>
+
+              <div v-if="!scheduleConfig.all_day" class="time-range-group">
+                <div class="time-input-group">
+                  <span class="time-prefix">Desde</span>
+                  <input type="time" v-model="scheduleConfig.start_time" class="time-picker" />
+                </div>
+                <span class="time-divider">➔</span>
+                <div class="time-input-group">
+                  <span class="time-prefix">Hasta</span>
+                  <input type="time" v-model="scheduleConfig.end_time" class="time-picker" />
+                </div>
+              </div>
+            </div>
+
+            <!-- Días específicos de emisión -->
+            <div class="setting-box schedule-days-box">
+              <label class="setting-label">📅 Días de Emisión</label>
+              <div class="radio-options-row">
+                <label class="radio-chip">
+                  <input 
+                    type="radio" 
+                    name="days-mode-schedule-master" 
+                    value="all" 
+                    v-model="scheduleConfig.days_mode" 
+                  />
+                  <span>Todos los días</span>
+                </label>
+                <label class="radio-chip">
+                  <input 
+                    type="radio" 
+                    name="days-mode-schedule-master" 
+                    value="weekdays" 
+                    v-model="scheduleConfig.days_mode" 
+                  />
+                  <span>Días de semana</span>
+                </label>
+                <label class="radio-chip">
+                  <input 
+                    type="radio" 
+                    name="days-mode-schedule-master" 
+                    value="dates" 
+                    v-model="scheduleConfig.days_mode" 
+                  />
+                  <span>Fechas</span>
+                </label>
+              </div>
+
+              <div v-if="scheduleConfig.days_mode === 'weekdays'" class="weekdays-strip">
+                <button
+                  v-for="day in WEEKDAYS"
+                  :key="'sched-' + day.value"
+                  type="button"
+                  class="day-btn"
+                  :class="{ selected: isDayActive(scheduleConfig, day.value) }"
+                  @click="toggleDay(scheduleConfig, day.value)"
+                >
+                  {{ day.label }}
+                </button>
+              </div>
+
+              <div v-if="scheduleConfig.days_mode === 'dates'" class="date-range-group">
+                <div class="date-input-group">
+                  <span class="date-prefix">Desde</span>
+                  <input type="date" v-model="scheduleConfig.start_date" class="date-picker" />
+                </div>
+                <span class="time-divider">➔</span>
+                <div class="date-input-group">
+                  <span class="date-prefix">Hasta</span>
+                  <input type="date" v-model="scheduleConfig.end_date" class="date-picker" />
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Barra de herramientas para imágenes -->
       <div class="action-toolbar">
         <div class="toolbar-left">
-          <!-- Botón Subir Imagen (Abre selector de archivos) -->
           <button 
             type="button" 
             @click="triggerFileUpload" 
@@ -273,43 +258,20 @@
             @change="onFileSelected"
             style="display: none;" 
           />
-
-          <!-- Botón Añadir pase Horario (Iframe) -->
-          <button 
-            type="button" 
-            @click="addScheduleSlide" 
-            class="btn-action btn-add-schedule"
-          >
-            ➕ Añadir pase de Horario (Iframe)
-          </button>
-
-          <!-- Botón Intercalar Automático -->
-          <button 
-            type="button" 
-            @click="autoInterleave" 
-            class="btn-action btn-interleave"
-            title="Genera un patrón regular: Horario ➔ Imagen ➔ Horario ➔ Imagen..."
-          >
-            ⚡ Intercalar Automático
-          </button>
         </div>
 
         <div class="toolbar-right">
-          <span class="item-count-label">{{ config.items.length }} diapositiva(s) en lista</span>
+          <span class="item-count-label">{{ imageItems.length }} imagen(es) programada(s)</span>
         </div>
       </div>
 
-      <!-- Lista ordenada de diapositivas -->
+      <!-- Lista ordenada de imágenes -->
       <div class="items-list">
         <div 
-          v-for="(item, index) in config.items" 
+          v-for="(item, index) in imageItems" 
           :key="item.id || index"
-          class="item-card"
-          :class="{ 
-            'card-schedule': item.type === 'schedule',
-            'card-image': item.type === 'image',
-            'card-disabled': !item.enabled 
-          }"
+          class="item-card card-image"
+          :class="{ 'card-disabled': !item.enabled }"
         >
           <!-- Controles de Reordenación (Subir / Bajar) -->
           <div class="reorder-column">
@@ -326,7 +288,7 @@
             <button 
               type="button" 
               class="btn-reorder btn-down" 
-              :disabled="index === config.items.length - 1"
+              :disabled="index === imageItems.length - 1"
               @click="moveDown(index)"
               title="Mover abajo"
             >
@@ -334,18 +296,9 @@
             </button>
           </div>
 
-          <!-- Miniatura / Identificador visual -->
+          <!-- Miniatura -->
           <div class="item-visual-column">
             <div 
-              v-if="item.type === 'schedule'" 
-              class="schedule-visual-box"
-              title="Iframe de Horarios en Vivo"
-            >
-              <span class="schedule-symbol">🕒</span>
-              <span class="schedule-pill">IFRAME VIVO</span>
-            </div>
-            <div 
-              v-else 
               class="image-visual-box"
               @click="openImagePreview(item)"
               title="Clic para ampliar imagen"
@@ -357,14 +310,11 @@
             </div>
           </div>
 
-          <!-- Contenido y configuración de la diapositiva -->
+          <!-- Contenido y configuración de la imagen -->
           <div class="item-main-column">
-            <!-- Cabecera de la diapositiva -->
             <div class="item-card-header">
               <div class="title-editor">
-                <span class="type-tag" :class="item.type === 'schedule' ? 'tag-schedule' : 'tag-image'">
-                  {{ item.type === 'schedule' ? 'Horario Iframe' : 'Imagen' }}
-                </span>
+                <span class="type-tag tag-image">Imagen</span>
                 <input 
                   type="text" 
                   v-model="item.title" 
@@ -374,7 +324,6 @@
               </div>
 
               <div class="item-card-actions">
-                <!-- Switch Activar / Pausar -->
                 <label class="item-toggle-label">
                   <input type="checkbox" v-model="item.enabled" class="checkbox-status" />
                   <span class="status-indicator" :class="item.enabled ? 'is-active' : 'is-paused'">
@@ -382,13 +331,11 @@
                   </span>
                 </label>
 
-                <!-- Botón Eliminar -->
                 <button 
-                  v-if="config.items.length > 1"
                   type="button"
                   class="btn-delete"
                   @click="removeItem(index)"
-                  title="Eliminar esta diapositiva de la rotación"
+                  title="Eliminar esta imagen de la rotación"
                 >
                   🗑️
                 </button>
@@ -649,97 +596,7 @@ const toggleDay = (item: RotationItem, dayValue: number) => {
   }
 }
 
-const dayNames: Record<number, string> = {
-  1: 'Lunes',
-  2: 'Martes',
-  3: 'Miércoles',
-  4: 'Jueves',
-  5: 'Viernes',
-  6: 'Sábado',
-  0: 'Domingo'
-}
-
-const isToday = (dayValue: number): boolean => {
-  return new Date().getDay() === dayValue
-}
-
-const isGlobalDayActive = (dayValue: number): boolean => {
-  if (!Array.isArray(config.value.rotation_active_days)) return true
-  return config.value.rotation_active_days.includes(dayValue)
-}
-
-const toggleGlobalDay = (dayValue: number) => {
-  if (!Array.isArray(config.value.rotation_active_days)) {
-    config.value.rotation_active_days = [1, 2, 3, 4, 5, 6, 0]
-  }
-  const idx = config.value.rotation_active_days.indexOf(dayValue)
-  if (idx > -1) {
-    if (config.value.rotation_active_days.length > 1) {
-      config.value.rotation_active_days.splice(idx, 1)
-    }
-  } else {
-    config.value.rotation_active_days.push(dayValue)
-    config.value.rotation_active_days.sort((a, b) => {
-      const orderA = a === 0 ? 7 : a
-      const orderB = b === 0 ? 7 : b
-      return orderA - orderB
-    })
-  }
-}
-
-const setGlobalDaysPreset = (preset: 'weekend' | 'weekdays' | 'all') => {
-  if (preset === 'weekend') {
-    config.value.rotation_active_days = [5, 6, 0]
-  } else if (preset === 'weekdays') {
-    config.value.rotation_active_days = [1, 2, 3, 4]
-  } else {
-    config.value.rotation_active_days = [1, 2, 3, 4, 5, 6, 0]
-  }
-}
-
-const activeDaysText = computed(() => {
-  const days = config.value.rotation_active_days || []
-  if (days.length === 0) return 'Ningún día'
-  if (days.length === 7) return 'Todos los días (Lunes a Domingo)'
-  const ordered = [...days].sort((a, b) => (a === 0 ? 7 : a) - (b === 0 ? 7 : b))
-  return ordered.map(d => dayNames[d]).join(', ')
-})
-
-const inactiveDaysText = computed(() => {
-  const days = config.value.rotation_active_days || []
-  const allDays = [1, 2, 3, 4, 5, 6, 0]
-  const inactive = allDays.filter(d => !days.includes(d))
-  if (inactive.length === 0) return 'Ninguno (todos los días intercalan)'
-  const ordered = [...inactive].sort((a, b) => (a === 0 ? 7 : a) - (b === 0 ? 7 : b))
-  return ordered.map(d => dayNames[d]).join(', ')
-})
-
-const isRotationActiveToday = computed(() => {
-  if (!config.value.enabled) return false
-  if (config.value.rotation_days_mode === 'disabled') return false
-  if (config.value.rotation_days_mode === 'always') return true
-
-  if (config.value.rotation_days_mode === 'specific_days') {
-    const today = new Date().getDay()
-    const activeDays = config.value.rotation_active_days || [1, 2, 3, 4, 5, 6, 0]
-    if (!activeDays.includes(today)) {
-      return false
-    }
-
-    if (!config.value.rotation_all_day && config.value.rotation_start_time && config.value.rotation_end_time) {
-      const now = new Date()
-      const currentHours = String(now.getHours()).padStart(2, '0')
-      const currentMinutes = String(now.getMinutes()).padStart(2, '0')
-      const currentTime = `${currentHours}:${currentMinutes}`
-      if (currentTime < config.value.rotation_start_time || currentTime > config.value.rotation_end_time) {
-        return false
-      }
-    }
-    return true
-  }
-
-  return true
-})
+const isRotationActiveToday = computed(() => config.value.enabled)
 
 const config = ref<SlidesConfig>({
   enabled: true,
@@ -821,58 +678,86 @@ const config = ref<SlidesConfig>({
   ]
 })
 
+// Configuración única del Iframe de Horarios
+const createDefaultSchedule = (): RotationItem => ({
+  id: 'schedule_master',
+  type: 'schedule',
+  title: 'Horarios de Espectáculos (Iframe)',
+  duration_seconds: 30,
+  enabled: true,
+  all_day: true,
+  start_time: '08:00',
+  end_time: '20:00',
+  days_mode: 'all',
+  active_days: [1, 2, 3, 4, 5, 6, 0],
+  start_date: '',
+  end_date: ''
+})
+
+const scheduleConfig = ref<RotationItem>(createDefaultSchedule())
+const imageItems = ref<RotationItem[]>([])
+
+const enabledImagesCount = computed(() => imageItems.value.filter(i => i.enabled).length)
+
+// Genera la lista intercalada final para el rotador (Iframe -> Img1 -> Iframe -> Img2... o Solo Imágenes)
+const buildInterleavedItems = (onlyEnabled = false): RotationItem[] => {
+  const imgs = onlyEnabled ? imageItems.value.filter(i => i.enabled) : imageItems.value
+
+  if (!scheduleConfig.value.enabled) {
+    return imgs.map(img => ({ ...img }))
+  }
+
+  if (imgs.length === 0) {
+    return [{ ...scheduleConfig.value, id: 'schedule_1', type: 'schedule' }]
+  }
+
+  const result: RotationItem[] = []
+  imgs.forEach((img, idx) => {
+    result.push({
+      ...scheduleConfig.value,
+      id: `schedule_${idx + 1}`,
+      type: 'schedule'
+    })
+    result.push({ ...img })
+  })
+  return result
+}
+
 // Secuencia activa en tiempo real
 const activeSequence = computed(() => {
-  if (!config.value.items) return []
   if (!isRotationActiveToday.value) {
     return [
       {
         id: 'fixed_schedule_today',
         type: 'schedule' as const,
         title: 'Horarios de Espectáculos (Iframe Solo)',
-        duration_seconds: 30,
+        duration_seconds: scheduleConfig.value.duration_seconds || 30,
         enabled: true,
         all_day: true
       }
     ]
   }
-  return config.value.items.filter(item => item.enabled)
+  return buildInterleavedItems(true)
 })
 
-// Mover arriba
+// Mover imagen arriba
 const moveUp = (index: number) => {
   if (index <= 0) return
-  const items = [...config.value.items]
+  const items = [...imageItems.value]
   const temp = items[index]
   items[index] = items[index - 1]
   items[index - 1] = temp
-  config.value.items = items
+  imageItems.value = items
 }
 
-// Mover abajo
+// Mover imagen abajo
 const moveDown = (index: number) => {
-  if (index >= config.value.items.length - 1) return
-  const items = [...config.value.items]
+  if (index >= imageItems.value.length - 1) return
+  const items = [...imageItems.value]
   const temp = items[index]
   items[index] = items[index + 1]
   items[index + 1] = temp
-  config.value.items = items
-}
-
-// Añadir pase de horario
-const addScheduleSlide = () => {
-  const newId = `schedule_${Date.now()}`
-  config.value.items.push({
-    id: newId,
-    type: 'schedule',
-    title: 'Horarios de Espectáculos (Iframe)',
-    duration_seconds: 30,
-    enabled: true,
-    all_day: true,
-    days_mode: 'all',
-    active_days: [1, 2, 3, 4, 5, 6, 0]
-  })
-  showSuccessToast('➕ Nuevo pase de Horarios añadido a la rotación')
+  imageItems.value = items
 }
 
 // Disparar selector de archivos
@@ -913,7 +798,6 @@ const onFileSelected = async (event: Event) => {
 
     const result = await response.json()
     if (result.success && result.image_url) {
-      // Generar nombre descriptivo a partir del nombre del archivo
       const cleanName = file.name
         .replace(/\.[^/.]+$/, '')
         .replace(/[_-]/g, ' ')
@@ -932,7 +816,7 @@ const onFileSelected = async (event: Event) => {
         active_days: [1, 2, 3, 4, 5, 6, 0]
       }
 
-      config.value.items.push(newSlide)
+      imageItems.value.push(newSlide)
       showSuccessToast(`✅ Imagen subida: ${capitalized}`)
     }
   } catch (error: any) {
@@ -943,92 +827,61 @@ const onFileSelected = async (event: Event) => {
   }
 }
 
-// Intercalar automáticamente el iframe de horario entre cada imagen
-const autoInterleave = () => {
-  const images = config.value.items.filter(i => i.type !== 'schedule')
-  if (images.length === 0) {
-    showErrorToast('No hay imágenes para intercalar')
-    return
-  }
-
-  const existingSchedule = config.value.items.find(i => i.type === 'schedule')
-  const defaultDuration = existingSchedule?.duration_seconds || 30
-
-  const interleaved: RotationItem[] = []
-  images.forEach((img, idx) => {
-    interleaved.push({
-      id: `schedule_${Date.now()}_${idx}`,
-      type: 'schedule',
-      title: 'Horarios de Espectáculos (Iframe)',
-      duration_seconds: defaultDuration,
-      enabled: true,
-      all_day: true,
-      days_mode: 'all',
-      active_days: [1, 2, 3, 4, 5, 6, 0]
-    })
-    interleaved.push(img)
-  })
-
-  config.value.items = interleaved
-  showSuccessToast('⚡ Secuencia intercalada: Horario ➔ Imagen ➔ Horario ➔ Imagen...')
-}
-
-// Eliminar un elemento de la rotación
+// Eliminar una imagen de la rotación
 const removeItem = (index: number) => {
-  const item = config.value.items[index]
-  config.value.items.splice(index, 1)
+  const item = imageItems.value[index]
+  imageItems.value.splice(index, 1)
   showSuccessToast(`Eliminado: ${item.title}`)
 }
 
-const normalizeConfig = (raw: any): SlidesConfig => {
-  let items: RotationItem[] = []
+const applyLoadedConfig = (raw: any) => {
+  config.value.enabled = raw?.enabled !== false
+  config.value.rotation_days_mode = 'always'
+  config.value.rotation_active_days = [1, 2, 3, 4, 5, 6, 0]
+  config.value.rotation_all_day = true
 
-  if (Array.isArray(raw?.items) && raw.items.length > 0) {
-    items = raw.items.map((item: any) => ({
-      ...item,
-      all_day: item.all_day !== false,
-      days_mode: item.days_mode || 'all',
-      active_days: Array.isArray(item.active_days) ? item.active_days : [1, 2, 3, 4, 5, 6, 0],
-      start_date: item.start_date || '',
-      end_date: item.end_date || ''
-    }))
-  } else {
-    // Si viene en formato antiguo { schedule_slide, slides }
-    const scheduleItem: RotationItem = {
-      id: 'schedule_1',
+  const rawItems: any[] = Array.isArray(raw?.items) ? raw.items : []
+  const firstSchedule = rawItems.find(i => i.type === 'schedule')
+  const rawScheduleSlide = raw?.schedule_slide
+
+  // Priorizar el primer schedule de items si existe; si no (ej. modo solo imágenes), usar schedule_slide
+  const schedSource = firstSchedule || rawScheduleSlide
+  if (schedSource) {
+    scheduleConfig.value = {
+      id: 'schedule_master',
       type: 'schedule',
-      title: raw?.schedule_slide?.title || 'Horarios de Espectáculos (Iframe)',
-      duration_seconds: raw?.schedule_slide?.duration_seconds || 30,
-      enabled: raw?.schedule_slide?.enabled !== false,
-      all_day: true,
-      days_mode: 'all',
-      active_days: [1, 2, 3, 4, 5, 6, 0]
+      title: schedSource.title || 'Horarios de Espectáculos (Iframe)',
+      duration_seconds: schedSource.duration_seconds || 30,
+      enabled: firstSchedule ? firstSchedule.enabled !== false : rawScheduleSlide?.enabled !== false,
+      all_day: schedSource.all_day !== false,
+      start_time: schedSource.start_time || '08:00',
+      end_time: schedSource.end_time || '20:00',
+      days_mode: schedSource.days_mode || 'all',
+      active_days: Array.isArray(schedSource.active_days) ? schedSource.active_days : [1, 2, 3, 4, 5, 6, 0],
+      start_date: schedSource.start_date || '',
+      end_date: schedSource.end_date || ''
     }
-
-    const imageItems: RotationItem[] = Array.isArray(raw?.slides)
-      ? raw.slides.map((s: any) => ({
-          ...s,
-          type: 'image',
-          all_day: s.all_day !== false,
-          days_mode: s.days_mode || 'all',
-          active_days: Array.isArray(s.active_days) ? s.active_days : [1, 2, 3, 4, 5, 6, 0],
-          start_date: s.start_date || '',
-          end_date: s.end_date || ''
-        }))
-      : []
-
-    items = [scheduleItem, ...imageItems]
+  } else {
+    scheduleConfig.value = createDefaultSchedule()
   }
 
-  return {
-    enabled: raw?.enabled !== false,
-    rotation_days_mode: raw?.rotation_days_mode || 'always',
-    rotation_active_days: Array.isArray(raw?.rotation_active_days) ? raw.rotation_active_days : [1, 2, 3, 4, 5, 6, 0],
-    rotation_all_day: raw?.rotation_all_day !== false,
-    rotation_start_time: raw?.rotation_start_time || '18:00',
-    rotation_end_time: raw?.rotation_end_time || '23:00',
-    items
-  }
+  const rawImages = rawItems.length > 0
+    ? rawItems.filter(i => i.type !== 'schedule')
+    : (Array.isArray(raw?.slides) ? raw.slides : [])
+
+  imageItems.value = rawImages.map((s: any, idx: number) => ({
+    ...s,
+    id: s.id || `slide_${idx}_${Date.now()}`,
+    type: 'image' as const,
+    enabled: s.enabled !== false,
+    all_day: s.all_day !== false,
+    start_time: s.start_time || '10:00',
+    end_time: s.end_time || '20:00',
+    days_mode: s.days_mode || 'all',
+    active_days: Array.isArray(s.active_days) ? s.active_days : [1, 2, 3, 4, 5, 6, 0],
+    start_date: s.start_date || '',
+    end_date: s.end_date || ''
+  }))
 }
 
 const loadConfiguration = async () => {
@@ -1050,7 +903,7 @@ const loadConfiguration = async () => {
     if (response.ok) {
       const result = await response.json()
       if (result.success && result.data) {
-        config.value = normalizeConfig(result.data)
+        applyLoadedConfig(result.data)
         return
       }
     }
@@ -1060,7 +913,7 @@ const loadConfiguration = async () => {
     if (pubResp.ok) {
       const pubData = await pubResp.json()
       if (pubData.success && pubData.data) {
-        config.value = normalizeConfig(pubData.data)
+        applyLoadedConfig(pubData.data)
       }
     }
   } catch (error: any) {
@@ -1078,32 +931,30 @@ const saveConfiguration = async () => {
       throw new Error('No se ha encontrado sesión activa de autenticación')
     }
 
-    const schedule = config.value.items.find(i => i.type === 'schedule')
-    const images = config.value.items.filter(i => i.type !== 'schedule')
+    const interleavedItems = buildInterleavedItems(false)
+    const sched = scheduleConfig.value
 
     const payload = {
       enabled: config.value.enabled,
-      rotation_days_mode: config.value.rotation_days_mode || 'always',
-      rotation_active_days: config.value.rotation_active_days || [1, 2, 3, 4, 5, 6, 0],
-      rotation_all_day: config.value.rotation_all_day !== false,
+      rotation_days_mode: 'always',
+      rotation_active_days: [1, 2, 3, 4, 5, 6, 0],
+      rotation_all_day: true,
       rotation_start_time: config.value.rotation_start_time || '18:00',
       rotation_end_time: config.value.rotation_end_time || '23:00',
-      items: config.value.items,
-      schedule_slide: schedule ? {
-        title: schedule.title,
-        duration_seconds: schedule.duration_seconds,
-        enabled: schedule.enabled,
-        all_day: schedule.all_day,
-        start_time: schedule.start_time,
-        end_time: schedule.end_time,
-        days_mode: schedule.days_mode,
-        active_days: schedule.active_days
-      } : {
-        title: 'Horarios de Espectáculos',
-        duration_seconds: 30,
-        enabled: true
+      items: interleavedItems,
+      schedule_slide: {
+        title: sched.title,
+        duration_seconds: sched.duration_seconds,
+        enabled: sched.enabled,
+        all_day: sched.all_day,
+        start_time: sched.start_time,
+        end_time: sched.end_time,
+        days_mode: sched.days_mode,
+        active_days: sched.active_days,
+        start_date: sched.start_date,
+        end_date: sched.end_date
       },
-      slides: images
+      slides: imageItems.value
     }
 
     const response = await fetch(`${getApiBaseUrl()}/api/admin/config/slides`, {
@@ -1530,6 +1381,7 @@ onMounted(() => {
 /* Main Details Column */
 .item-main-column {
   flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
@@ -1648,10 +1500,10 @@ onMounted(() => {
 .item-settings-grid {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.875rem;
-  align-items: flex-start;
+  gap: 0.625rem;
+  align-items: stretch;
   background: #f8fafc;
-  padding: 0.625rem 0.75rem;
+  padding: 0.625rem;
   border-radius: 0.5rem;
   border: 1px solid #e2e8f0;
   min-width: 0;
@@ -1660,23 +1512,25 @@ onMounted(() => {
 .setting-box {
   display: flex;
   flex-direction: column;
-  gap: 0.35rem;
+  gap: 0.45rem;
   min-width: 0;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 0.45rem;
+  padding: 0.55rem 0.75rem;
 }
 
 .duration-box {
   flex: 0 0 auto;
-  width: 105px;
+  min-width: 135px;
 }
 
 .schedule-hours-box {
-  flex: 1 1 170px;
-  min-width: 150px;
+  flex: 1 1 270px;
 }
 
 .schedule-days-box {
-  flex: 1.2 1 190px;
-  min-width: 160px;
+  flex: 1.3 1 320px;
 }
 
 .setting-label {
@@ -1684,18 +1538,20 @@ onMounted(() => {
   font-weight: 700;
   color: #475569;
   text-transform: uppercase;
-  letter-spacing: 0.025em;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
 }
 
 .input-unit-wrapper {
   display: flex;
   align-items: center;
-  gap: 0.375rem;
+  gap: 0.4rem;
+  white-space: nowrap;
 }
 
 .number-input {
-  width: 4.25rem;
-  padding: 0.3rem 0.5rem;
+  width: 4rem;
+  padding: 0.3rem 0.45rem;
   border: 1px solid #cbd5e1;
   border-radius: 0.375rem;
   font-size: 0.875rem;
@@ -1713,37 +1569,47 @@ onMounted(() => {
 /* Radio chips */
 .radio-options-row {
   display: flex;
-  gap: 0.625rem;
+  flex-wrap: wrap;
+  gap: 0.4rem 0.85rem;
+  align-items: center;
 }
 
 .radio-chip {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 0.25rem;
+  gap: 0.3rem;
   font-size: 0.8125rem;
   font-weight: 600;
   color: #334155;
   cursor: pointer;
+  white-space: nowrap;
+}
+
+.radio-chip input[type='radio'] {
+  accent-color: #2563eb;
+  margin: 0;
 }
 
 /* Time range input */
 .time-range-group,
 .date-range-group {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 0.5rem;
-  margin-top: 0.35rem;
+  gap: 0.4rem;
+  margin-top: 0.15rem;
 }
 
 .time-input-group,
 .date-input-group {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 0.25rem;
-  background: white;
+  gap: 0.3rem;
+  background: #f8fafc;
   border: 1px solid #cbd5e1;
   border-radius: 0.375rem;
-  padding: 0.15rem 0.4rem;
+  padding: 0.2rem 0.45rem;
+  max-width: 100%;
 }
 
 .time-prefix,
@@ -1938,380 +1804,23 @@ onMounted(() => {
   margin-bottom: 0.5rem;
 }
 
-/* ========================================================
-   ESTILOS PARA MODO GLOBAL: INTERCALADO VS SOLO IFRAME
-   ======================================================== */
-.interleave-mode-card {
-  background: white;
-  border-radius: 0.75rem;
-  padding: 1.25rem 1.5rem;
-  border: 1px solid #e2e8f0;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
-  display: flex;
-  flex-direction: column;
-  gap: 1.125rem;
-}
-
-.card-title-row {
+/* Etiqueta de sección */
+.section-block-label {
   display: flex;
   justify-content: space-between;
   align-items: center;
   flex-wrap: wrap;
-  gap: 1rem;
-}
-
-.title-with-icon {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.875rem;
-}
-
-.card-icon {
-  font-size: 1.75rem;
-  line-height: 1;
-}
-
-.card-heading {
-  margin: 0 0 0.25rem 0;
-  font-size: 1.0625rem;
-  font-weight: 700;
-  color: #0f172a;
-}
-
-.card-subheading {
-  margin: 0;
+  gap: 0.5rem;
   font-size: 0.84375rem;
-  color: #64748b;
-  line-height: 1.4;
-}
-
-.card-subheading strong {
-  color: #0f172a;
-}
-
-/* Badge de estado hoy */
-.today-status-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 0.5rem 0.875rem;
-  border-radius: 9999px;
-  font-size: 0.8125rem;
-  font-weight: 700;
-  white-space: nowrap;
-}
-
-.badge-interleaved {
-  background: #ecfdf5;
-  color: #065f46;
-  border: 1px solid #a7f3d0;
-}
-
-.badge-fixed-iframe {
-  background: #f1f5f9;
-  color: #334155;
-  border: 1px solid #cbd5e1;
-}
-
-.status-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background-color: currentColor;
-  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.8);
-}
-
-/* Opciones de Modo en Grilla */
-.mode-options-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-  gap: 0.75rem;
-}
-
-.mode-option-card {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.75rem;
-  padding: 0.875rem;
-  background: #f8fafc;
-  border: 2px solid #e2e8f0;
-  border-radius: 0.625rem;
-  cursor: pointer;
-  transition: all 0.2s ease;
-}
-
-.mode-option-card:hover {
-  background: #f1f5f9;
-  border-color: #cbd5e1;
-}
-
-.mode-option-card.is-selected {
-  background: #eff6ff;
-  border-color: #2563eb;
-  box-shadow: 0 4px 6px -1px rgba(37, 99, 235, 0.1);
-}
-
-.mode-radio {
-  margin-top: 0.25rem;
-  cursor: pointer;
-  accent-color: #2563eb;
-  width: 1.125rem;
-  height: 1.125rem;
-}
-
-.mode-card-content {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-}
-
-.mode-card-header {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-}
-
-.mode-icon {
-  font-size: 1.125rem;
-}
-
-.mode-title {
-  font-weight: 700;
-  font-size: 0.9375rem;
-  color: #0f172a;
-}
-
-.mode-desc {
-  margin: 0;
-  font-size: 0.8125rem;
-  color: #64748b;
-  line-height: 1.35;
-}
-
-.mode-desc strong {
-  color: #1e293b;
-}
-
-/* Panel Desplegable para Días Específicos */
-.specific-days-panel {
-  background: #f8fafc;
-  border: 1px solid #e2e8f0;
-  border-radius: 0.625rem;
-  padding: 1.125rem 1.25rem;
-  display: flex;
-  flex-direction: column;
-  gap: 1rem;
-}
-
-.specific-days-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 0.75rem;
-}
-
-.panel-section-title {
-  font-size: 0.875rem;
-  font-weight: 700;
-  color: #1e293b;
-}
-
-.quick-preset-buttons {
-  display: flex;
-  gap: 0.5rem;
-  flex-wrap: wrap;
-}
-
-.btn-preset {
-  background: white;
-  border: 1px solid #cbd5e1;
-  color: #475569;
-  font-size: 0.75rem;
-  font-weight: 600;
-  padding: 0.3125rem 0.625rem;
-  border-radius: 0.375rem;
-  cursor: pointer;
-  transition: all 0.15s ease;
-}
-
-.btn-preset:hover {
-  background: #e2e8f0;
-  color: #0f172a;
-}
-
-/* Botones toggle de días de la semana */
-.weekdays-chips-row {
-  display: flex;
-  gap: 0.5rem;
-  flex-wrap: wrap;
-}
-
-.global-day-chip {
-  flex: 1 1 70px;
-  min-width: 65px;
-  max-width: 120px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.25rem;
-  padding: 0.5rem 0.35rem;
-  border-radius: 0.5rem;
-  border: 2px solid #e2e8f0;
-  background: white;
-  cursor: pointer;
-  transition: all 0.2s ease;
-  position: relative;
-}
-
-.global-day-chip:hover {
-  border-color: #94a3b8;
-  transform: translateY(-1px);
-}
-
-.global-day-chip.is-active {
-  background: #f0fdf4;
-  border-color: #16a34a;
-  box-shadow: 0 2px 4px rgba(22, 163, 74, 0.15);
-}
-
-.global-day-chip:not(.is-active) {
-  background: #f8fafc;
-  border-color: #cbd5e1;
-  opacity: 0.85;
-}
-
-.day-chip-name {
   font-weight: 800;
-  font-size: 0.9375rem;
   color: #0f172a;
+  padding: 0 0.25rem;
 }
 
-.global-day-chip.is-active .day-chip-name {
-  color: #15803d;
-}
-
-.day-chip-status {
-  font-size: 0.6875rem;
-  font-weight: 700;
+.section-block-hint {
+  font-size: 0.78125rem;
+  font-weight: 500;
   color: #64748b;
-}
-
-.global-day-chip.is-active .day-chip-status {
-  color: #16a34a;
-}
-
-.day-today-indicator {
-  position: absolute;
-  top: -8px;
-  right: -6px;
-  background: #2563eb;
-  color: white;
-  font-size: 0.625rem;
-  font-weight: 800;
-  padding: 0.125rem 0.375rem;
-  border-radius: 9999px;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
-}
-
-/* Resumen informativo de distribución */
-.days-summary-box {
-  background: white;
-  border: 1px solid #e2e8f0;
-  border-radius: 0.5rem;
-  padding: 0.75rem 1rem;
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-}
-
-.summary-line {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  font-size: 0.8125rem;
-}
-
-.summary-tag {
-  font-weight: 700;
-  padding: 0.2rem 0.5rem;
-  border-radius: 0.25rem;
-}
-
-.tag-interleaving {
-  background: #dcfce7;
-  color: #166534;
-}
-
-.tag-fixed-iframe {
-  background: #f1f5f9;
-  color: #475569;
-}
-
-.summary-text {
-  font-weight: 600;
-  color: #1e293b;
-}
-
-/* Restricción de Horas */
-.hours-restriction-row {
-  display: flex;
-  flex-direction: column;
-  gap: 0.625rem;
-  padding-top: 0.75rem;
-  border-top: 1px dashed #cbd5e1;
-}
-
-.hours-switch-title {
-  display: flex;
-  align-items: center;
-  gap: 0.375rem;
-  font-size: 0.8125rem;
-  font-weight: 700;
-  color: #334155;
-}
-
-.hours-options {
-  display: flex;
-  gap: 0.75rem;
-}
-
-.time-inputs-container {
-  display: flex;
-  align-items: center;
-  gap: 1rem;
-  flex-wrap: wrap;
-  padding: 0.625rem 0.875rem;
-  background: white;
-  border: 1px solid #cbd5e1;
-  border-radius: 0.375rem;
-}
-
-.time-field {
-  display: flex;
-  align-items: center;
-  gap: 0.375rem;
-}
-
-.time-label {
-  font-size: 0.8125rem;
-  font-weight: 600;
-  color: #475569;
-}
-
-.time-input {
-  border: 1px solid #cbd5e1;
-  padding: 0.25rem 0.5rem;
-  border-radius: 0.25rem;
-  font-size: 0.8125rem;
-  font-family: inherit;
-}
-
-.time-hint {
-  font-size: 0.75rem;
-  color: #64748b;
-  font-style: italic;
 }
 
 /* Banner de modo horario fijo en la secuencia */

@@ -63,6 +63,13 @@ const router = createRouter({
       beforeEnter: requiresAuth,
       meta: { title: 'Vista de Operador', requiresAuth: true }
     },
+    {
+      path: '/vnnox',
+      name: 'vnnox',
+      component: () => import('../views/VnnoxView.vue'),
+      beforeEnter: requiresAuth,
+      meta: { title: 'Pantallas VNNOX', requiresAuth: true }
+    },
     
     // Utility routes
     {
