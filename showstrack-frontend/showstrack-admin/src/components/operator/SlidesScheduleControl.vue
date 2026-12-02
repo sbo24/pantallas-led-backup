@@ -1648,32 +1648,35 @@ onMounted(() => {
 .item-settings-grid {
   display: flex;
   flex-wrap: wrap;
-  gap: 1.25rem;
+  gap: 0.875rem;
   align-items: flex-start;
   background: #f8fafc;
-  padding: 0.75rem;
+  padding: 0.625rem 0.75rem;
   border-radius: 0.5rem;
   border: 1px solid #e2e8f0;
+  min-width: 0;
 }
 
 .setting-box {
   display: flex;
   flex-direction: column;
   gap: 0.35rem;
+  min-width: 0;
 }
 
 .duration-box {
-  width: 110px;
+  flex: 0 0 auto;
+  width: 105px;
 }
 
 .schedule-hours-box {
-  flex: 1;
-  min-width: 220px;
+  flex: 1 1 170px;
+  min-width: 150px;
 }
 
 .schedule-days-box {
-  flex: 1.2;
-  min-width: 260px;
+  flex: 1.2 1 190px;
+  min-width: 160px;
 }
 
 .setting-label {
@@ -2021,15 +2024,15 @@ onMounted(() => {
 /* Opciones de Modo en Grilla */
 .mode-options-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-  gap: 1rem;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 0.75rem;
 }
 
 .mode-option-card {
   display: flex;
   align-items: flex-start;
-  gap: 0.875rem;
-  padding: 1rem;
+  gap: 0.75rem;
+  padding: 0.875rem;
   background: #f8fafc;
   border: 2px solid #e2e8f0;
   border-radius: 0.625rem;
@@ -2140,18 +2143,19 @@ onMounted(() => {
 /* Botones toggle de días de la semana */
 .weekdays-chips-row {
   display: flex;
-  gap: 0.625rem;
+  gap: 0.5rem;
   flex-wrap: wrap;
 }
 
 .global-day-chip {
-  flex: 1;
-  min-width: 90px;
+  flex: 1 1 70px;
+  min-width: 65px;
+  max-width: 120px;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 0.25rem;
-  padding: 0.625rem 0.5rem;
+  padding: 0.5rem 0.35rem;
   border-radius: 0.5rem;
   border: 2px solid #e2e8f0;
   background: white;

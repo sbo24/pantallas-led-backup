@@ -307,31 +307,31 @@ onUnmounted(() => {
   --color-header-bg: #F3F4F6;
   --color-footer-bg: #E5E7EB;
 
-  /* Dimension for layout - Header eliminado, más espacio para main */
-  --main-height: 89vh;
-  --footer-height: 11vh;
+  /* Dimension for layout - Relativas al contenedor para que no desborde */
+  --main-height: 86%;
+  --footer-height: 14%;
 
   /* TIPOGRAFÍA ESCALABLE - Ajustada para preview en contenedor reducido */
-  --font-size-title: clamp(8px, 1.2vw, 18px);
-  --font-size-time: clamp(10px, 1.5vw, 22px);
-  --font-size-status: clamp(8px, 1.2vw, 18px);
-  --font-size-show: clamp(10px, 1.5vw, 20px);
-  --font-size-next: clamp(10px, 1.5vw, 22px);
-  --font-size-footer: clamp(9px, 1.3vw, 20px);
+  --font-size-title: clamp(8px, 1.1cqi, 16px);
+  --font-size-time: clamp(9px, 1.3cqi, 18px);
+  --font-size-status: clamp(8px, 1.1cqi, 16px);
+  --font-size-show: clamp(9px, 1.2cqi, 17px);
+  --font-size-next: clamp(9px, 1.3cqi, 18px);
+  --font-size-footer: clamp(8px, 1.1cqi, 16px);
 
   /* ESPACIADOS ESCALABLES - Reducidos para contenedor */
-  --padding-container: clamp(1px, 0.3vw, 4px);
-  --padding-cell: clamp(2px, 0.4vw, 6px);
-  --gap-elements: clamp(2px, 0.4vw, 6px);
-  --row-height: clamp(18px, 3vh, 40px);
-  --header-height: clamp(12px, 2vh, 30px);
-  --letter-spacing: clamp(0.3px, 0.15vw, 1.5px);
+  --padding-container: clamp(1px, 0.3cqi, 4px);
+  --padding-cell: clamp(2px, 0.4cqi, 6px);
+  --gap-elements: clamp(2px, 0.4cqi, 6px);
+  --row-height: clamp(20px, 4.5%, 45px);
+  --header-height: clamp(14px, 3.5%, 35px);
+  --letter-spacing: clamp(0.3px, 0.1cqi, 1px);
 
   /* ELEMENTOS GRÁFICOS ESCALABLES - Reducidos */
-  --icon-size: clamp(16px, 2.5vw, 35px);
-  --table-icon-size: clamp(18px, 3vw, 45px);
-  --border-radius: clamp(1px, 0.4vw, 6px);
-  --min-column-width: clamp(50px, 10vw, 150px);
+  --icon-size: clamp(14px, 2.2cqi, 28px);
+  --table-icon-size: clamp(16px, 2.5cqi, 34px);
+  --border-radius: clamp(1px, 0.4cqi, 5px);
+  --min-column-width: clamp(40px, 8cqi, 120px);
 }
 
 /* Reset and base styles */
@@ -343,9 +343,14 @@ onUnmounted(() => {
   background-repeat: no-repeat;
   color: white;
   height: 100%;
+  width: 100%;
+  max-height: 100%;
+  aspect-ratio: 16 / 9;
   display: flex;
   flex-direction: column;
   position: relative;
+  box-sizing: border-box;
+  container-type: inline-size;
 }
 
 

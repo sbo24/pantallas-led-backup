@@ -1,24 +1,87 @@
 <template>
   <div class="operator-view">
-    <!-- Header con reloj -->
+    <!-- Header con título, selector de distribución y reloj -->
     <div class="operator-header">
-      <h1 class="operator-title">Vista de Operador</h1>
-      <ClockDisplay />
+      <div class="header-branding">
+        <div class="brand-row">
+          <h1 class="operator-title">Panel de Control de Operador</h1>
+          <span class="badge-brand">Puy du Fou España</span>
+        </div>
+        <p class="operator-tagline">Supervisión en directo de pantallas LED y control de espectáculos</p>
+      </div>
+
+      <div class="header-actions">
+        <!-- Selector de Modo de Visualización / Distribución -->
+        <div class="layout-switcher">
+          <span class="switcher-label">Vista:</span>
+          <div class="mode-buttons-group">
+            <button 
+              type="button" 
+              class="btn-mode"
+              :class="{ active: layoutMode === 'split' }"
+              @click="layoutMode = 'split'"
+              title="Vista balanceada (Preview + Controles en paralelo)"
+            >
+              <span>🔲</span>
+              <span class="btn-text">Dividida</span>
+            </button>
+            <button 
+              type="button" 
+              class="btn-mode"
+              :class="{ active: layoutMode === 'controls_only' }"
+              @click="layoutMode = 'controls_only'"
+              title="Expandir controles a pantalla completa (Ideal para configurar y ver todo sin reducir zoom)"
+            >
+              <span>🖥️</span>
+              <span class="btn-text">Solo Controles</span>
+            </button>
+            <button 
+              type="button" 
+              class="btn-mode"
+              :class="{ active: layoutMode === 'preview_only' }"
+              @click="layoutMode = 'preview_only'"
+              title="Ver solo la pantalla pública en gran tamaño"
+            >
+              <span>📺</span>
+              <span class="btn-text">Solo Preview</span>
+            </button>
+          </div>
+        </div>
+
+        <ClockDisplay />
+      </div>
     </div>
 
-    <!-- Layout principal con 2 columnas -->
-    <div class="operator-main">
+    <!-- Layout principal adaptable -->
+    <div class="operator-main" :class="['layout-' + layoutMode]">
       <!-- Columna izquierda: Preview de pantallas públicas -->
-      <div class="preview-section">
-        <h2 class="section-title">Preview Pantallas Públicas</h2>
-        <PublicDisplayPreview 
-          ref="publicPreview"
-          :demo-mode="demoMode"
-          :shows="uniqueShows"
-          :is-loading="isLoadingShows"
-          :error="showsError"
-          class="preview-container"
-        />
+      <div v-show="layoutMode !== 'controls_only'" class="preview-section">
+        <div class="section-card-header">
+          <div class="title-with-pill">
+            <h2 class="section-title">📺 Preview Pantallas Públicas</h2>
+            <span class="badge-status-live">EN VIVO</span>
+          </div>
+          <button 
+            type="button" 
+            class="btn-panel-toggle"
+            @click="layoutMode = layoutMode === 'preview_only' ? 'split' : 'preview_only'"
+            :title="layoutMode === 'preview_only' ? 'Volver a vista dividida' : 'Maximizar preview'"
+          >
+            {{ layoutMode === 'preview_only' ? '🔲 Dividir' : '⛶ Maximizar' }}
+          </button>
+        </div>
+
+        <div class="preview-wrapper">
+          <div class="preview-container">
+            <iframe 
+              ref="publicPreviewFrame"
+              :src="publicDisplayUrl"
+              class="public-display-iframe"
+              title="Preview Pantallas Públicas en Vivo"
+              loading="eager"
+            ></iframe>
+          </div>
+        </div>
         
         <!-- Controles del preview -->
         <div class="preview-controls">
@@ -31,75 +94,100 @@
             <span>Modo Demo</span>
           </label>
           
-          <BaseButton 
-            @click="refreshPreview"
-            variant="secondary"
-            size="sm"
-          >
-            🔄 Actualizar Preview
-          </BaseButton>
+          <div class="preview-action-links">
+            <a 
+              :href="publicDisplayUrl" 
+              target="_blank" 
+              rel="noopener noreferrer" 
+              class="link-open-screen"
+            >
+              🔗 Abrir Pantalla Completa
+            </a>
+            <BaseButton 
+              @click="refreshPreview"
+              variant="secondary"
+              size="sm"
+            >
+              🔄 Refrescar
+            </BaseButton>
+          </div>
         </div>
       </div>
 
       <!-- Columna derecha: Controles de operador -->
-      <div class="controls-section">
-        <div class="section-tabs">
+      <div v-show="layoutMode !== 'preview_only'" class="controls-section">
+        <div class="section-card-header tabs-header">
+          <div class="section-tabs">
+            <button 
+              type="button"
+              class="tab-btn" 
+              :class="{ active: activeTab === 'shows' }"
+              @click="activeTab = 'shows'"
+            >
+              🎭 Espectáculos en Vivo
+            </button>
+            <button 
+              type="button"
+              class="tab-btn" 
+              :class="{ active: activeTab === 'slides' }"
+              @click="activeTab = 'slides'"
+            >
+              🖼️ Rotación e Imágenes
+            </button>
+          </div>
+
           <button 
-            type="button"
-            class="tab-btn" 
-            :class="{ active: activeTab === 'shows' }"
-            @click="activeTab = 'shows'"
+            type="button" 
+            class="btn-panel-toggle"
+            @click="layoutMode = layoutMode === 'controls_only' ? 'split' : 'controls_only'"
+            :title="layoutMode === 'controls_only' ? 'Volver a vista dividida' : 'Expandir controles a pantalla completa'"
           >
-            🎭 Espectáculos
-          </button>
-          <button 
-            type="button"
-            class="tab-btn" 
-            :class="{ active: activeTab === 'slides' }"
-            @click="activeTab = 'slides'"
-          >
-            🖼️ Rotación e Imágenes
+            {{ layoutMode === 'controls_only' ? '🔲 Dividir' : '⛶ Ancho Completo' }}
           </button>
         </div>
 
         <template v-if="activeTab === 'shows'">
-          <ShowsControlGrid 
-            :demo-mode="demoMode"
-            :shows="uniqueShows"
-            :is-loading="isLoadingShows"
-            :error="showsError"
-            @override-applied="onOverrideApplied"
-            class="control-grid"
-          />
-          
-          <!-- Mensaje personalizado -->
-          <div class="message-section">
-            <h3 class="subsection-title">Mensaje Personalizado</h3>
-            <div class="message-editor">
-              <textarea
-                v-model="customMessage"
-                placeholder="Mensaje que aparecerá en las pantallas públicas..."
-                class="message-input"
-                rows="3"
-                maxlength="100"
-              ></textarea>
-              <div class="message-actions">
-                <span class="char-count">{{ customMessage.length }}/100</span>
-                <BaseButton 
-                  @click="saveCustomMessage"
-                  :disabled="!customMessage.trim()"
-                  variant="primary"
-                  size="sm"
-                >
-                  💾 Guardar Mensaje
-                </BaseButton>
+          <div class="shows-tab-content">
+            <ShowsControlGrid 
+              :demo-mode="demoMode"
+              :shows="uniqueShows"
+              :is-loading="isLoadingShows"
+              :error="showsError"
+              @override-applied="onOverrideApplied"
+              class="control-grid"
+            />
+            
+            <!-- Mensaje personalizado -->
+            <div class="message-section">
+              <h3 class="subsection-title">💬 Mensaje Personalizado en Pantalla</h3>
+              <div class="message-editor">
+                <textarea
+                  v-model="customMessage"
+                  placeholder="Mensaje que aparecerá en el pie de las pantallas públicas..."
+                  class="message-input"
+                  rows="2"
+                  maxlength="100"
+                ></textarea>
+                <div class="message-actions">
+                  <span class="char-count">{{ customMessage.length }}/100</span>
+                  <BaseButton 
+                    @click="saveCustomMessage"
+                    :disabled="!customMessage.trim()"
+                    variant="primary"
+                    size="sm"
+                  >
+                    💾 Publicar Mensaje
+                  </BaseButton>
+                </div>
               </div>
             </div>
           </div>
         </template>
 
         <template v-else-if="activeTab === 'slides'">
-          <SlidesScheduleControl />
+          <div class="slides-tab-content">
+            <SlidesScheduleControl />
+          </div>
         </template>
       </div>
     </div>
@@ -112,16 +200,47 @@ import { useNotifications } from '@/composables'
 import { useAuthStore } from '@/stores/auth'
 import { getApiBaseUrl } from '@/utils/api'
 import ClockDisplay from '@/components/operator/ClockDisplay.vue'
-import PublicDisplayPreview from '@/components/operator/PublicDisplayPreview.vue'
 import ShowsControlGrid from '@/components/operator/ShowsControlGrid.vue'
 import SlidesScheduleControl from '@/components/operator/SlidesScheduleControl.vue'
 import BaseButton from '@/components/BaseButton.vue'
 
 // Estado reactivo
 const activeTab = ref<'shows' | 'slides'>('shows')
+const layoutMode = ref<'split' | 'controls_only' | 'preview_only'>('split')
 const demoMode = ref(false)
 const customMessage = ref('')
-const publicPreview = ref<InstanceType<typeof PublicDisplayPreview>>()
+const publicPreviewFrame = ref<HTMLIFrameElement>()
+const iframeReloadKey = ref(0)
+
+// URL de la pantalla pública adaptada dinámicamente al host de la red interna o localhost
+const publicDisplayUrl = computed(() => {
+  const t = iframeReloadKey.value
+  if (typeof window === 'undefined') {
+    return 'http://172.26.131.240:8081/'
+  }
+  const hostname = window.location.hostname
+  const port = (hostname === '172.26.131.240' || window.location.port === '3001') ? '8081' : '8080'
+  const protocol = window.location.protocol
+  const baseUrl = `${protocol}//${hostname}:${port}/`
+  
+  const params = new URLSearchParams()
+  if (demoMode.value) {
+    params.set('demo', 'true')
+  }
+  if (t > 0) {
+    params.set('_t', t.toString())
+  }
+  const queryString = params.toString()
+  return queryString ? `${baseUrl}?${queryString}` : baseUrl
+})
+
+// Función para forzar recarga inmediata del iframe
+const reloadIframe = () => {
+  iframeReloadKey.value = Date.now()
+  if (publicPreviewFrame.value) {
+    publicPreviewFrame.value.src = publicDisplayUrl.value
+  }
+}
 
 // Estado centralizado de shows
 const shows = ref<any[]>([])
@@ -340,15 +459,12 @@ const loadShows = async () => {
 const onDemoModeChange = async () => {
   // Recargar shows cuando cambie el modo demo
   await loadShows()
+  reloadIframe()
 }
 
 const refreshPreview = async () => {
   await loadShows()
-  // Also refresh custom message in preview
-  const previewComponent = publicPreview.value
-  if (previewComponent && previewComponent.loadCustomMessage) {
-    previewComponent.loadCustomMessage()
-  }
+  reloadIframe()
   showSuccessToast('Preview actualizado')
 }
 
@@ -389,6 +505,8 @@ const onOverrideApplied = async (data: { showId: number; status: string; reason:
   
   // RECARGAR datos desde API para reflejar el override real
   await loadShows()
+  // Actualizar también la pantalla pública para reflejar el override al instante
+  reloadIframe()
 }
 
 const saveCustomMessage = async () => {
@@ -426,12 +544,9 @@ const saveCustomMessage = async () => {
     
     showSuccessToast('Mensaje personalizado guardado')
     
-    // Refresh preview to show the new message (without showing additional toast)
+    // Refresh preview and controls to show the new message
     await loadShows()
-    const previewComponent = publicPreview.value
-    if (previewComponent && previewComponent.loadCustomMessage) {
-      previewComponent.loadCustomMessage()
-    }
+    reloadIframe()
   } catch (error) {
     console.error('[OperatorView] Error guardando mensaje personalizado:', error)
     showErrorToast('Error al guardar mensaje personalizado')
@@ -480,109 +595,314 @@ onUnmounted(() => {
 
 <style scoped>
 .operator-view {
-  min-height: 100vh;
-  padding: 1rem;
-  background-color: #f8fafc;
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  max-height: 100vh;
+  padding: 0.875rem 1.25rem;
+  background-color: #f1f5f9;
+  box-sizing: border-box;
+  overflow: hidden;
+  font-family: inherit;
 }
 
+/* Header estilizado */
 .operator-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 2rem;
-  padding: 1rem;
+  flex-wrap: wrap;
+  gap: 1rem;
+  margin-bottom: 0.875rem;
+  padding: 0.75rem 1.25rem;
   background: white;
-  border-radius: 0.5rem;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+  border-radius: 0.75rem;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+  border: 1px solid #e2e8f0;
+  flex-shrink: 0;
+}
+
+.header-branding {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.brand-row {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
 }
 
 .operator-title {
-  font-size: 1.875rem;
-  font-weight: 700;
-  color: #1f2937;
+  font-size: 1.375rem;
+  font-weight: 800;
+  color: #0f172a;
   margin: 0;
+  letter-spacing: -0.015em;
 }
 
+.badge-brand {
+  font-size: 0.6875rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  background: #fef2f2;
+  color: #991b1b;
+  border: 1px solid #fecaca;
+  padding: 0.2rem 0.5rem;
+  border-radius: 9999px;
+  letter-spacing: 0.025em;
+}
+
+.operator-tagline {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: #64748b;
+}
+
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 1.25rem;
+  flex-wrap: wrap;
+}
+
+/* Selector de Distribución */
+.layout-switcher {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  background: #f8fafc;
+  padding: 0.25rem 0.375rem;
+  border-radius: 0.5rem;
+  border: 1px solid #e2e8f0;
+}
+
+.switcher-label {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: #64748b;
+  padding-left: 0.25rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.mode-buttons-group {
+  display: flex;
+  gap: 0.25rem;
+}
+
+.btn-mode {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.35rem 0.625rem;
+  border: 1px solid transparent;
+  background: transparent;
+  border-radius: 0.375rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: #475569;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.btn-mode:hover {
+  color: #0f172a;
+  background: #e2e8f0;
+}
+
+.btn-mode.active {
+  background: white;
+  color: #2563eb;
+  border-color: #cbd5e1;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+}
+
+/* Layout Principal con distribución dinámica */
 .operator-main {
+  flex: 1;
   display: grid;
-  grid-template-columns: 2fr 1fr;
-  gap: 2rem;
-  height: calc(100vh - 140px);
-  min-height: 600px;
+  gap: 1.25rem;
+  min-height: 0;
+  overflow: hidden;
+  transition: all 0.25s ease;
 }
 
+/* Modo Dividido: 45% Preview - 55% Controles (Mucho más espacio para el operador!) */
+.operator-main.layout-split {
+  grid-template-columns: minmax(360px, 1fr) minmax(480px, 1.25fr);
+}
+
+/* Modo Solo Controles: 100% de ancho */
+.operator-main.layout-controls_only {
+  grid-template-columns: 1fr;
+}
+
+/* Modo Solo Preview: 100% de ancho */
+.operator-main.layout-preview_only {
+  grid-template-columns: 1fr;
+}
+
+/* Paneles */
 .preview-section,
 .controls-section {
   background: white;
-  border-radius: 0.5rem;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+  border-radius: 0.75rem;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
+  border: 1px solid #e2e8f0;
   overflow: hidden;
   display: flex;
   flex-direction: column;
-  max-height: 100%;
+  min-height: 0;
+  height: 100%;
+}
+
+.section-card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.75rem 1.125rem;
+  background: white;
+  border-bottom: 1px solid #e2e8f0;
+  flex-shrink: 0;
+}
+
+.title-with-pill {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
 }
 
 .section-title {
-  font-size: 1.25rem;
-  font-weight: 600;
-  color: #374151;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  color: #0f172a;
   margin: 0;
-  padding: 1rem;
-  border-bottom: 1px solid #e5e7eb;
-  flex-shrink: 0;
+}
+
+.badge-status-live {
+  font-size: 0.625rem;
+  font-weight: 800;
+  background: #ecfdf5;
+  color: #059669;
+  border: 1px solid #a7f3d0;
+  padding: 0.15rem 0.4rem;
+  border-radius: 9999px;
+  letter-spacing: 0.05em;
+}
+
+.btn-panel-toggle {
+  background: #f8fafc;
+  border: 1px solid #cbd5e1;
+  color: #475569;
+  font-size: 0.75rem;
+  font-weight: 700;
+  padding: 0.25rem 0.625rem;
+  border-radius: 0.375rem;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.btn-panel-toggle:hover {
+  background: #e2e8f0;
+  color: #0f172a;
+}
+
+/* Pestañas */
+.tabs-header {
+  padding: 0.375rem 0.75rem 0 0.75rem;
+  background: #f8fafc;
 }
 
 .section-tabs {
   display: flex;
-  background-color: #f1f5f9;
-  border-bottom: 1px solid #e2e8f0;
-  padding: 0.375rem 0.75rem 0 0.75rem;
   gap: 0.5rem;
-  flex-shrink: 0;
+  align-items: flex-end;
 }
 
 .tab-btn {
-  padding: 0.625rem 1rem;
-  font-size: 0.875rem;
-  font-weight: 600;
+  padding: 0.625rem 1.125rem;
+  font-size: 0.84375rem;
+  font-weight: 700;
   color: #64748b;
   background: transparent;
   border: none;
   border-bottom: 3px solid transparent;
   cursor: pointer;
   transition: all 0.2s;
-  border-top-left-radius: 0.375rem;
-  border-top-right-radius: 0.375rem;
+  border-top-left-radius: 0.5rem;
+  border-top-right-radius: 0.5rem;
 }
 
 .tab-btn:hover {
   color: #1e293b;
-  background: rgba(255, 255, 255, 0.6);
+  background: rgba(255, 255, 255, 0.75);
 }
 
 .tab-btn.active {
   color: #2563eb;
   border-bottom-color: #2563eb;
   background: white;
-  box-shadow: 0 -1px 2px rgba(0, 0, 0, 0.05);
+  box-shadow: 0 -1px 3px rgba(0, 0, 0, 0.04);
+}
+
+/* Contenedor de Preview */
+.preview-wrapper {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.75rem;
+  overflow: hidden;
+  background: #0f172a;
+  min-height: 0;
 }
 
 .preview-container {
-  flex: 1;
-  margin: 1rem;
-  min-height: 300px;
+  width: 100%;
+  aspect-ratio: 2 / 1;
+  max-width: 100%;
+  max-height: 100%;
+  border-radius: 0.375rem;
   overflow: hidden;
+  background-color: #000;
+  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.2);
+}
+
+.public-display-iframe {
+  width: 100%;
+  height: 100%;
+  border: none;
+  display: block;
+  background-color: #000;
 }
 
 .preview-controls {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 1rem;
-  border-top: 1px solid #e5e7eb;
-  background-color: #f9fafb;
+  padding: 0.75rem 1.125rem;
+  border-top: 1px solid #e2e8f0;
+  background-color: #f8fafc;
   flex-shrink: 0;
-  min-height: 60px;
+}
+
+.preview-action-links {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.link-open-screen {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #2563eb;
+  text-decoration: none;
+}
+
+.link-open-screen:hover {
+  text-decoration: underline;
 }
 
 .demo-toggle {
@@ -590,78 +910,105 @@ onUnmounted(() => {
   align-items: center;
   gap: 0.5rem;
   cursor: pointer;
-  font-weight: 500;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: #334155;
 }
 
-.demo-toggle input {
-  width: 1rem;
-  height: 1rem;
+/* Contenido de pestañas */
+.shows-tab-content {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.slides-tab-content {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
 }
 
 .control-grid {
   flex: 1;
-  padding: 1rem;
+  min-height: 0;
   overflow-y: auto;
-  min-height: 200px;
 }
 
+/* Sección de mensaje personalizado */
 .message-section {
-  border-top: 1px solid #e5e7eb;
-  background-color: #f9fafb;
+  border-top: 1px solid #e2e8f0;
+  background-color: #f8fafc;
   flex-shrink: 0;
-  max-height: 200px;
-  overflow-y: auto;
+  padding: 0.75rem 1rem;
 }
 
 .subsection-title {
-  font-size: 1rem;
-  font-weight: 600;
-  color: #374151;
-  margin: 0;
-  padding: 1rem 1rem 0.5rem;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  color: #334155;
+  margin: 0 0 0.5rem 0;
+  text-transform: uppercase;
+  letter-spacing: 0.025em;
 }
 
 .message-editor {
-  padding: 0 1rem 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
 }
 
 .message-input {
   width: 100%;
-  padding: 0.75rem;
-  border: 1px solid #d1d5db;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid #cbd5e1;
   border-radius: 0.375rem;
-  resize: vertical;
   font-family: inherit;
-  font-size: 0.875rem;
-  line-height: 1.5;
+  font-size: 0.84375rem;
+  line-height: 1.4;
+  resize: none;
+  box-sizing: border-box;
 }
 
 .message-input:focus {
   outline: none;
-  border-color: #3b82f6;
-  box-shadow: 0 0 0 1px #3b82f6;
+  border-color: #2563eb;
+  box-shadow: 0 0 0 1px #2563eb;
 }
 
 .message-actions {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-top: 0.5rem;
 }
 
 .char-count {
-  font-size: 0.75rem;
-  color: #6b7280;
+  font-size: 0.6875rem;
+  color: #64748b;
+  font-weight: 600;
 }
 
-@media (max-width: 1280px) {
-  .operator-main {
-    grid-template-columns: 1fr;
-    gap: 1rem;
+/* Responsividad para pantallas medianas / estrechas */
+@media (max-width: 1100px) {
+  .operator-view {
+    height: auto;
+    min-height: 100vh;
+    overflow-y: auto;
   }
   
-  .preview-container {
-    height: 400px;
+  .operator-main.layout-split {
+    grid-template-columns: 1fr;
+    overflow: visible;
+  }
+
+  .preview-section {
+    min-height: 380px;
+    height: 420px;
+  }
+
+  .controls-section {
+    min-height: 600px;
   }
 }
 </style>

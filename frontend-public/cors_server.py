@@ -8,9 +8,8 @@ class CORSHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
         self.send_header('Access-Control-Allow-Origin', '*')
         self.send_header('Access-Control-Allow-Methods', 'GET, POST, OPTIONS')
         self.send_header('Access-Control-Allow-Headers', '*')
-        # Allow embedding in iframes from localhost and external IP
-        self.send_header('X-Frame-Options', 'SAMEORIGIN')
-        self.send_header('Content-Security-Policy', "frame-ancestors 'self' http://localhost:3000 http://127.0.0.1:3000 http://172.26.131.240:3001")
+        # Permitir embeber en iframes exclusivamente desde la red interna de la organizacion y localhost
+        self.send_header('Content-Security-Policy', "frame-ancestors 'self' http://localhost:* http://127.0.0.1:* http://172.26.131.240:* https://172.26.131.240:*")
         # Evitar que el navegador cachee los archivos JS/HTML para siempre recibir la versión actualizada
         self.send_header('Cache-Control', 'no-store, no-cache, must-revalidate')
         self.send_header('Pragma', 'no-cache')

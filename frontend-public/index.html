@@ -78,6 +78,14 @@
             title="Horarios de Espectáculos"
             allow="fullscreen"
         ></iframe>
+        <script>
+            if (window.location.search) {
+                const scheduleFrame = document.getElementById('schedule-frame');
+                if (scheduleFrame) {
+                    scheduleFrame.src = './horarios.html' + window.location.search;
+                }
+            }
+        </script>
 
         <!-- Capa de Imágenes Intercaladas -->
         <div id="slide-layer" class="slide-layer">

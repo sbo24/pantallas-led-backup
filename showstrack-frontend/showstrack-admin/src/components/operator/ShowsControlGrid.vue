@@ -485,20 +485,26 @@ const getStatusLabel = (status: string) => {
 }
 
 .shows-list {
-  display: flex;
-  flex-direction: column;
-  gap: 1rem;
-  padding: 0.5rem;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 0.875rem;
+  padding: 0.875rem;
   max-height: 100%;
   overflow-y: auto;
+  align-content: start;
 }
 
 .show-control-card {
   background: white;
-  border: 1px solid #e5e7eb;
-  border-radius: 0.5rem;
-  padding: 1rem;
-  transition: all 0.2s;
+  border: 1px solid #e2e8f0;
+  border-radius: 0.625rem;
+  padding: 0.875rem 1rem;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  transition: all 0.2s ease;
+  min-width: 0;
 }
 
 .show-control-card:hover {
@@ -617,19 +623,24 @@ const getStatusLabel = (status: string) => {
 }
 
 .control-buttons {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(95px, 1fr));
   gap: 0.5rem;
+  margin-top: 0.5rem;
 }
 
 .control-btn {
-  flex: 1;
-  padding: 0.5rem 1rem;
+  padding: 0.45rem 0.625rem;
   border: none;
   border-radius: 0.375rem;
   font-size: 0.75rem;
-  font-weight: 500;
+  font-weight: 600;
   cursor: pointer;
-  transition: all 0.2s;
+  transition: all 0.15s ease;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: center;
 }
 
 .control-btn:disabled {
