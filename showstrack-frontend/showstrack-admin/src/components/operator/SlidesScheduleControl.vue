@@ -465,12 +465,12 @@
       <!-- Barra de acciones inferiores fijas -->
       <div class="control-footer">
         <a 
-          href="http://localhost:8080" 
+          href="http://172.26.131.240:8081/" 
           target="_blank" 
           rel="noopener noreferrer" 
           class="btn-live-preview"
         >
-          👁️ Ver Pantallas Públicas en Vivo (Puerto 8080)
+          👁️ Ver Pantallas Públicas en Vivo
         </a>
 
         <button 
