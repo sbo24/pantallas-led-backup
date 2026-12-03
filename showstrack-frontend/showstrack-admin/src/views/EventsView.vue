@@ -1,17 +1,19 @@
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+/**
+ * EventsView - Eventos y Horarios (versión intuitiva por pestañas)
+ */
+import { ref, computed, onMounted } from 'vue'
 import { useEventsView } from '@/composables/useEventsView'
-import { useFileUpload } from '@/composables/useFileUpload'
 import { useImportValidation } from '@/composables/useImportValidation'
 import { ImportApiService } from '@/services/api/import'
-import { importHistoryColumns, eventsColumns, pendingChangesColumns } from '@/utils/tableColumns'
+import { importHistoryColumns, pendingChangesColumns } from '@/utils/tableColumns'
 import BaseButton from '@/components/BaseButton.vue'
 import BaseTable from '@/components/BaseTable.vue'
 import BaseModal from '@/components/BaseModal.vue'
 import FileUpload from '@/components/FileUpload.vue'
 import OverrideModal from '@/components/OverrideModal.vue'
 import ChangePreviewModal from '@/components/ChangePreviewModal.vue'
-import { ExclamationTriangleIcon, ClockIcon, CheckCircleIcon, EyeIcon, DocumentArrowUpIcon } from '@heroicons/vue/24/outline'
+import { CheckCircleIcon, ExclamationTriangleIcon, EyeIcon } from '@heroicons/vue/24/outline'
 
 const {
   loading, historyLoading, syncInProgress, eventsLoading,
@@ -25,47 +27,82 @@ const {
   startAutoRefresh
 } = useEventsView()
 
-// Import functionality
-const fileUploadInstance = useFileUpload()
-const { hasFile, getFileContent } = fileUploadInstance
 const {
   isValidating,
   isImporting,
-  validationResults,
   hasValidationResults,
   canImport,
   validationStats,
   validationStatus,
   validateImport,
   executeImport,
-  getValidationSummary,
   clearValidation
 } = useImportValidation()
 
-// Debug reactivity
-console.log('Setting up reactivity watchers...')
-import { watch } from 'vue'
-watch(hasValidationResults, (newVal) => {
-  console.log('hasValidationResults changed:', newVal)
-})
-watch(validationStatus, (newVal) => {
-  console.log('validationStatus changed:', newVal)  
-})
-watch(validationResults, (newVal) => {
-  console.log('validationResults changed:', newVal)
-})
+// ==========================================
+// NAVEGACIÓN POR PESTAÑAS Y FILTROS
+// ==========================================
+const activeTab = ref<'today' | 'sync' | 'history'>('today')
+const searchToday = ref('')
+const statusFilter = ref<'ALL' | 'ABIERTO' | 'PROGRAMADO' | 'CERRADO' | 'CANCELADO'>('ALL')
+const refreshingAll = ref(false)
 
-// Modal state
+// Modales
 const showOverrideModal = ref(false)
 const showImportModal = ref(false)
 const selectedEvent = ref<any>(null)
 const overrideStatus = ref<'CERRADO' | 'CANCELADO'>('CERRADO')
 const showPreviewModal = ref(false)
 const selectedChange = ref<any>(null)
-
-// File upload state
 const uploadedFile = ref<File | null>(null)
 
+// ==========================================
+// COMPUTED - PASES DE HOY
+// ==========================================
+const getEventShowName = (ev: any): string => {
+  return ev?.show?.name || ev?.show_name || 'Espectáculo'
+}
+
+const getEventStatus = (ev: any): string => {
+  return (ev?.calculated_status || 'PROGRAMADO').toUpperCase()
+}
+
+const formatTime = (t?: string): string => {
+  if (!t) return '--:--'
+  return t.length >= 5 ? t.slice(0, 5) : t
+}
+
+const todayStats = computed(() => {
+  const list = todayEvents.value || []
+  return {
+    total: list.length,
+    abiertos: list.filter((e: any) => getEventStatus(e) === 'ABIERTO').length,
+    programados: list.filter((e: any) => getEventStatus(e) === 'PROGRAMADO').length,
+    cerrados: list.filter((e: any) => getEventStatus(e) === 'CERRADO').length,
+    cancelados: list.filter((e: any) => getEventStatus(e) === 'CANCELADO').length
+  }
+})
+
+const filteredTodayEvents = computed(() => {
+  const list = [...(todayEvents.value || [])]
+  return list
+    .filter((ev: any) => {
+      const st = getEventStatus(ev)
+      if (statusFilter.value !== 'ALL' && st !== statusFilter.value) return false
+      if (searchToday.value.trim()) {
+        const q = searchToday.value.trim().toLowerCase()
+        const name = getEventShowName(ev).toLowerCase()
+        const time = formatTime(ev.start_time).toLowerCase()
+        if (!name.includes(q) && !time.includes(q)) return false
+      }
+      return true
+    })
+    .sort((a: any, b: any) => (a.start_time || '').localeCompare(b.start_time || ''))
+})
+
+// ==========================================
+// ACCIONES SOBRE PASES DE HOY
+// ==========================================
 const openOverrideModal = (event: any, status: 'CERRADO' | 'CANCELADO') => {
   selectedEvent.value = event
   overrideStatus.value = status
@@ -78,9 +115,11 @@ const confirmOverride = async (reason: string) => {
 }
 
 const deletePassQuick = async (event: any) => {
-  const showName = event.show?.name || 'este espectáculo'
-  const startTime = event.start_time || ''
-  const confirmed = window.confirm(`¿Estás seguro de eliminar el pase de las ${startTime} de "${showName}"?\n\n- Permanecerá CERRADO incluso al recargar datos de la API.\n- Podrás reabrirlo cuando quieras con el botón "Poner PROGRAMADO".`)
+  const showName = getEventShowName(event)
+  const startTime = formatTime(event.start_time)
+  const confirmed = window.confirm(
+    `¿Quitar el pase de las ${startTime} de "${showName}"?\n\n• Permanecerá CERRADO aunque se recarguen datos de la API.\n• Podrás reabrirlo cuando quieras con el botón "Reabrir".`
+  )
   if (confirmed) {
     await createOverride(event, 'CERRADO', 'Pase eliminado manualmente por operador')
   }
@@ -91,7 +130,23 @@ const showChangePreview = (change: any) => {
   showPreviewModal.value = true
 }
 
-// Import functions
+const refreshAll = async () => {
+  refreshingAll.value = true
+  try {
+    await Promise.all([
+      loadOperationMode(),
+      loadPendingChanges(),
+      loadImportHistory(),
+      loadTodayEvents()
+    ])
+  } finally {
+    refreshingAll.value = false
+  }
+}
+
+// ==========================================
+// IMPORTACIÓN JSON
+// ==========================================
 const openImportModal = () => {
   showImportModal.value = true
   clearValidation()
@@ -104,131 +159,58 @@ const closeImportModal = () => {
 }
 
 const handleFileSelected = async (file: File) => {
-  console.log('handleFileSelected called with file:', file?.name)
   uploadedFile.value = file
-  
-  // Read and validate file content
   try {
-    console.log('Reading file content...')
     const reader = new FileReader()
     const content = await new Promise<string>((resolve, reject) => {
       reader.onload = (e) => resolve(e.target?.result as string)
       reader.onerror = () => reject(new Error('Error reading file'))
       reader.readAsText(file)
     })
-    
-    console.log('File content loaded, parsing JSON...')
+
     const fileContent = JSON.parse(content)
-    console.log('JSON parsed, calling validateImport...')
     await validateImport(fileContent)
-    console.log('validateImport completed')
-    console.log('validationStatus:', validationStatus.value)
-    console.log('hasValidationResults:', hasValidationResults.value)
-    console.log('validationResults:', validationResults.value)
-    
-    // NEW UX LOGIC: Automatic action based on validation result
+
     if (validationStatus.value === 'valid') {
-      // File is perfectly valid - auto-store and auto-import
-      console.log('File is valid, auto-storing and importing...')
       await handleAutoImportValid(fileContent, file.name)
     } else if (validationStatus.value === 'warnings') {
-      // File has warnings - store file and show confirmation
-      console.log('File has warnings, storing and showing confirmation...')
       await handleStoreFileForConfirmation(fileContent, file.name)
-    } else {
-      // File has errors - don't store, show error state only
-      console.log('File has errors, showing error state only...')
-      // Modal stays open with error message and only "Cancel" option
-      // No automatic file storing for files with errors
     }
-    
   } catch (error) {
     console.error('Error processing file:', error)
   }
 }
 
-// NEW FUNCTIONS: Handle automatic UX flows
-
 const handleAutoImportValid = async (fileContent: any, filename: string) => {
-  console.log('Handling auto-import for valid file...')
-  
   try {
-    // 1. Store file for audit (valid files get stored)
-    console.log('Storing file for audit...')
-    const storeResult = await ImportApiService.storeFile(fileContent, filename, 'valid')
-    
-    if (!storeResult.data.success) {
-      console.error('Failed to store file:', storeResult.data.message)
-      // Continue with import even if storage fails
-    } else {
-      console.log('File stored successfully:', storeResult.data.file_path)
-    }
-    
-    // 2. Execute import automatically
-    console.log('Executing auto-import...')
+    await ImportApiService.storeFile(fileContent, filename, 'valid')
     const success = await executeImport(fileContent)
-    
     if (success) {
-      console.log('Auto-import successful, reloading data...')
-      // Reload data after successful import
       await Promise.all([
         loadPendingChanges(),
         loadImportHistory(),
         loadTodayEvents()
       ])
-      // DO NOT close modal - let user see success summary and close manually
-      console.log('Auto-import completed - modal stays open for user to review')
-    } else {
-      console.log('Auto-import failed')
-      // Modal stays open with error state
     }
-    
   } catch (error) {
     console.error('Error in auto-import flow:', error)
   }
 }
 
 const handleStoreFileForConfirmation = async (fileContent: any, filename: string) => {
-  console.log('Handling store for file with warnings...')
-  
   try {
-    // Store file for audit (files with warnings get stored)
-    console.log('Storing file with warnings for audit...')
-    const storeResult = await ImportApiService.storeFile(fileContent, filename, 'warnings')
-    
-    if (!storeResult.data.success) {
-      console.error('Failed to store file with warnings:', storeResult.data.message)
-      // Continue showing confirmation dialog even if storage fails
-    } else {
-      console.log('File with warnings stored successfully:', storeResult.data.file_path)
-    }
-    
-    // Modal stays open with validation results and confirmation buttons:
-    // - "Continue despite warnings" → calls handleImportConfirm
-    // - "Cancel" → calls closeImportModal
-    console.log('File stored, showing warning confirmation dialog...')
-    
+    await ImportApiService.storeFile(fileContent, filename, 'warnings')
   } catch (error) {
     console.error('Error storing file with warnings:', error)
   }
 }
 
 const handleStopProcess = () => {
-  console.log('User chose to stop the import process - closing modal without importing')
-  // Archive file is already stored for audit, just close modal without importing
   closeImportModal()
 }
 
 const handleImportConfirm = async () => {
-  console.log('User chose to continue with import despite warnings')
-  console.log('uploadedFile:', uploadedFile.value?.name)
-  console.log('canImport:', canImport.value)
-  
-  if (!uploadedFile.value || !canImport.value) {
-    console.log('Aborting import: missing file or cannot import')
-    return
-  }
-  
+  if (!uploadedFile.value || !canImport.value) return
   try {
     const reader = new FileReader()
     const content = await new Promise<string>((resolve, reject) => {
@@ -236,116 +218,641 @@ const handleImportConfirm = async () => {
       reader.onerror = () => reject(new Error('Error reading file'))
       reader.readAsText(uploadedFile.value!)
     })
-    
+
     const fileContent = JSON.parse(content)
-    console.log('Executing import...')
     const success = await executeImport(fileContent)
-    console.log('Import result:', success)
     if (success) {
-      console.log('Import successful, reloading data and closing modal...')
-      // Reload data after successful import
       await Promise.all([
         loadPendingChanges(),
         loadImportHistory(),
         loadTodayEvents()
       ])
       closeImportModal()
-    } else {
-      console.log('Import failed, modal will stay open')
     }
   } catch (error) {
     console.error('Error importing file:', error)
   }
 }
 
+const getStatusBadgeClasses = (status: string) => {
+  switch (status) {
+    case 'ABIERTO':
+      return 'bg-emerald-100 text-emerald-800 border-emerald-200'
+    case 'CERRADO':
+      return 'bg-red-100 text-red-800 border-red-200'
+    case 'CANCELADO':
+      return 'bg-amber-100 text-amber-800 border-amber-200'
+    default:
+      return 'bg-blue-50 text-blue-700 border-blue-200'
+  }
+}
+
+const getStatusLabel = (status: string) => {
+  switch (status) {
+    case 'ABIERTO': return '🟢 Abierto'
+    case 'CERRADO': return '🔴 Cerrado'
+    case 'CANCELADO': return '🟡 Cancelado'
+    default: return '🔵 Programado'
+  }
+}
+
+const getHistoryStatusLabel = (status: string) => {
+  switch (status) {
+    case 'SUCCESS':
+    case 'COMPLETED': return 'Completado'
+    case 'PARTIAL': return 'Parcial'
+    case 'FAILED': return 'Error'
+    case 'PENDING': return 'Pendiente'
+    default: return status
+  }
+}
+
 onMounted(async () => {
-  await Promise.all([
-    loadOperationMode(),
-    loadPendingChanges(),
-    loadImportHistory(),
-    loadTodayEvents()
-  ])
+  await refreshAll()
   startAutoRefresh()
 })
 </script>
 
 <template>
-  <div class="min-h-screen bg-gray-50 p-6">
-    <!-- Conteneur principal avec espacement vertical -->
-    <div class="w-full space-y-8">
-      
-      <!-- Header -->
-      <div class="text-center">
-        <h1 class="text-3xl font-bold text-gray-900">Gestión de Eventos</h1>
-        <p class="mt-2 text-lg text-gray-600">Sincronización y gestión de eventos del sistema</p>
-        
-        <!-- Import Button -->
-        <div class="mt-4">
-          <BaseButton
-            @click="openImportModal"
-            variant="primary"
-            class="inline-flex items-center"
+  <div class="min-h-screen bg-slate-50/70 p-4 sm:p-6">
+    <div class="max-w-6xl mx-auto space-y-5">
+
+      <!-- Cabecera -->
+      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm">
+        <div>
+          <h1 class="text-2xl font-bold text-slate-900 flex items-center gap-2.5">
+            <span>📅</span>
+            <span>Eventos y Horarios</span>
+          </h1>
+          <p class="mt-1 text-sm text-slate-500">
+            Consulta los pases de hoy, gestiona cierres o cancelaciones de última hora y controla la sincronización de horarios.
+          </p>
+        </div>
+
+        <div class="flex items-center gap-2.5 shrink-0">
+          <button
+            @click="refreshAll"
+            :disabled="refreshingAll"
+            class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-slate-700 text-sm font-medium hover:bg-slate-50 transition disabled:opacity-50"
           >
-            <DocumentArrowUpIcon class="w-5 h-5 mr-2" />
-            Importar Eventos
-          </BaseButton>
+            <span :class="{ 'animate-spin inline-block': refreshingAll }">🔄</span>
+            <span>Actualizar</span>
+          </button>
+          <button
+            @click="openImportModal"
+            class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700 shadow-sm transition"
+          >
+            <span>📤</span>
+            <span>Importar JSON</span>
+          </button>
         </div>
       </div>
 
-      <!-- Estado del Sistema - Cards -->
-      <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
-        <!-- Modo de Operación -->
-        <div class="bg-white rounded-xl shadow-lg p-6 border-l-4 border-blue-500">
-          <div class="flex justify-between items-center">
-            <div class="flex items-center gap-5">
-              <div :class="[
-                'w-4 h-4 rounded-full flex-shrink-0',
-                operationMode === 'automatic' ? 'bg-green-500' : 'bg-yellow-500'
-              ]"></div>
-              <div>
-                <h3 class="text-lg font-semibold text-gray-900">Modo de Operación</h3>
-                <p class="text-2xl font-bold capitalize" :class="[
-                  operationMode === 'automatic' ? 'text-green-600' : 'text-yellow-600'
-                ]">{{ operationMode }}</p>
+      <!-- KPIs compactos -->
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <!-- Pases hoy -->
+        <button
+          type="button"
+          @click="activeTab = 'today'"
+          class="text-left bg-white rounded-2xl border border-slate-200/80 p-4 shadow-sm hover:border-indigo-300 transition flex items-center gap-3"
+        >
+          <div class="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center text-lg shrink-0">
+            🎭
+          </div>
+          <div>
+            <div class="text-xl font-bold text-slate-900 leading-tight">{{ todayStats.total }}</div>
+            <div class="text-xs text-slate-500 font-medium">Pases hoy</div>
+          </div>
+        </button>
+
+        <!-- Modo de sincronización -->
+        <button
+          type="button"
+          @click="activeTab = 'sync'"
+          class="text-left bg-white rounded-2xl border border-slate-200/80 p-4 shadow-sm hover:border-indigo-300 transition flex items-center gap-3"
+        >
+          <div
+            :class="[
+              'w-10 h-10 rounded-xl flex items-center justify-center text-lg shrink-0',
+              operationMode === 'automatic' ? 'bg-emerald-50 text-emerald-600' : 'bg-amber-50 text-amber-600'
+            ]"
+          >
+            {{ operationMode === 'automatic' ? '⚡' : '✋' }}
+          </div>
+          <div>
+            <div
+              :class="[
+                'text-base font-bold leading-tight',
+                operationMode === 'automatic' ? 'text-emerald-700' : 'text-amber-700'
+              ]"
+            >
+              {{ operationMode === 'automatic' ? 'Automático' : 'Manual' }}
+            </div>
+            <div class="text-xs text-slate-500 font-medium">Sincronización</div>
+          </div>
+        </button>
+
+        <!-- Cambios pendientes -->
+        <button
+          type="button"
+          @click="activeTab = 'sync'"
+          :class="[
+            'text-left rounded-2xl border p-4 shadow-sm transition flex items-center gap-3',
+            hasPendingSync
+              ? 'bg-amber-50/70 border-amber-300 hover:border-amber-400'
+              : 'bg-white border-slate-200/80 hover:border-indigo-300'
+          ]"
+        >
+          <div
+            :class="[
+              'w-10 h-10 rounded-xl flex items-center justify-center text-lg shrink-0',
+              hasPendingSync ? 'bg-amber-100 text-amber-700' : 'bg-slate-100 text-slate-400'
+            ]"
+          >
+            {{ hasPendingSync ? '🔔' : '✅' }}
+          </div>
+          <div>
+            <div
+              :class="[
+                'text-xl font-bold leading-tight',
+                hasPendingSync ? 'text-amber-800' : 'text-slate-700'
+              ]"
+            >
+              {{ pendingChangesCount }}
+            </div>
+            <div class="text-xs text-slate-500 font-medium">Cambios pendientes</div>
+          </div>
+        </button>
+
+        <!-- Última sincronización -->
+        <button
+          type="button"
+          @click="activeTab = 'history'"
+          class="text-left bg-white rounded-2xl border border-slate-200/80 p-4 shadow-sm hover:border-indigo-300 transition flex items-center gap-3"
+        >
+          <div class="w-10 h-10 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center text-lg shrink-0">
+            🕒
+          </div>
+          <div class="min-w-0">
+            <div class="text-xs font-bold text-slate-800 truncate">
+              {{ lastSyncTime || 'Sin registro' }}
+            </div>
+            <div class="text-xs text-slate-500 font-medium">Última sync</div>
+          </div>
+        </button>
+      </div>
+
+      <!-- Pestañas principales -->
+      <div class="bg-white rounded-2xl border border-slate-200/80 p-1.5 shadow-sm flex flex-wrap gap-1.5">
+        <button
+          type="button"
+          @click="activeTab = 'today'"
+          :class="[
+            'flex-1 min-w-[160px] flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold transition',
+            activeTab === 'today'
+              ? 'bg-indigo-600 text-white shadow-sm'
+              : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+          ]"
+        >
+          <span>📅</span>
+          <span>Pases de Hoy</span>
+          <span
+            :class="[
+              'text-xs px-2 py-0.5 rounded-full font-bold',
+              activeTab === 'today' ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600'
+            ]"
+          >
+            {{ todayStats.total }}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          @click="activeTab = 'sync'"
+          :class="[
+            'flex-1 min-w-[180px] flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold transition',
+            activeTab === 'sync'
+              ? 'bg-indigo-600 text-white shadow-sm'
+              : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+          ]"
+        >
+          <span>🔄</span>
+          <span>Sincronización y Cambios</span>
+          <span
+            v-if="pendingChangesCount > 0"
+            :class="[
+              'text-xs px-2 py-0.5 rounded-full font-bold',
+              activeTab === 'sync' ? 'bg-amber-400 text-amber-950' : 'bg-amber-100 text-amber-800'
+            ]"
+          >
+            {{ pendingChangesCount }}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          @click="activeTab = 'history'"
+          :class="[
+            'flex-1 min-w-[160px] flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold transition',
+            activeTab === 'history'
+              ? 'bg-indigo-600 text-white shadow-sm'
+              : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+          ]"
+        >
+          <span>📋</span>
+          <span>Historial</span>
+          <span
+            :class="[
+              'text-xs px-2 py-0.5 rounded-full font-bold',
+              activeTab === 'history' ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600'
+            ]"
+          >
+            {{ importHistory.length }}
+          </span>
+        </button>
+      </div>
+
+      <!-- ========================================================= -->
+      <!-- PESTAÑA 1: PASES DE HOY                                   -->
+      <!-- ========================================================= -->
+      <div v-if="activeTab === 'today'" class="space-y-4">
+        <!-- Filtros rápidos -->
+        <div class="bg-white rounded-2xl border border-slate-200/80 p-3.5 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div class="flex flex-wrap items-center gap-1.5">
+            <button
+              v-for="pill in [
+                { key: 'ALL', label: `Todos (${todayStats.total})` },
+                { key: 'ABIERTO', label: `🟢 Abiertos (${todayStats.abiertos})` },
+                { key: 'PROGRAMADO', label: `🔵 Programados (${todayStats.programados})` },
+                { key: 'CERRADO', label: `🔴 Cerrados (${todayStats.cerrados})` },
+                { key: 'CANCELADO', label: `🟡 Cancelados (${todayStats.cancelados})` }
+              ]"
+              :key="pill.key"
+              type="button"
+              @click="statusFilter = pill.key as any"
+              :class="[
+                'px-3 py-1.5 rounded-xl text-xs font-semibold transition border',
+                statusFilter === pill.key
+                  ? 'bg-indigo-50 border-indigo-300 text-indigo-700'
+                  : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+              ]"
+            >
+              {{ pill.label }}
+            </button>
+          </div>
+
+          <div class="relative w-full md:w-64">
+            <span class="absolute inset-y-0 left-3 flex items-center text-slate-400 text-sm pointer-events-none">🔍</span>
+            <input
+              v-model="searchToday"
+              type="text"
+              placeholder="Buscar show u hora..."
+              class="w-full pl-9 pr-8 py-1.5 text-sm border border-slate-200 rounded-xl bg-slate-50/70 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500"
+            />
+            <button
+              v-if="searchToday"
+              @click="searchToday = ''"
+              class="absolute inset-y-0 right-2.5 flex items-center text-slate-400 hover:text-slate-600 text-xs"
+            >
+              ✕
+            </button>
+          </div>
+        </div>
+
+        <!-- Lista de pases -->
+        <div v-if="eventsLoading && todayEvents.length === 0" class="bg-white rounded-2xl border border-slate-200/80 p-12 text-center shadow-sm">
+          <div class="inline-block w-8 h-8 border-4 border-indigo-200 border-t-indigo-600 rounded-full animate-spin mb-3"></div>
+          <p class="text-sm text-slate-500">Cargando pases de hoy...</p>
+        </div>
+
+        <div v-else-if="filteredTodayEvents.length === 0" class="bg-white rounded-2xl border border-slate-200/80 p-12 text-center shadow-sm">
+          <div class="text-4xl mb-3">📅</div>
+          <h3 class="text-base font-semibold text-slate-800">
+            {{ todayEvents.length === 0 ? 'No hay pases programados para hoy' : 'Ningún pase coincide con ese filtro' }}
+          </h3>
+          <p class="mt-1 text-sm text-slate-500">
+            {{ todayEvents.length === 0 ? 'Cuando haya espectáculos programados o importes horarios, aparecerán aquí.' : 'Prueba a seleccionar "Todos" o limpiar la búsqueda.' }}
+          </p>
+        </div>
+
+        <div v-else class="space-y-2.5">
+          <div
+            v-for="ev in filteredTodayEvents"
+            :key="ev.id"
+            class="bg-white rounded-2xl border border-slate-200/90 p-4 shadow-sm hover:shadow-md transition flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+          >
+            <!-- Hora + Show + Estado -->
+            <div class="flex items-center gap-4 min-w-0">
+              <div class="w-16 h-14 rounded-xl bg-slate-900 text-white flex flex-col items-center justify-center shrink-0">
+                <span class="text-lg font-bold leading-none">{{ formatTime(ev.start_time) }}</span>
+                <span class="text-[10px] text-slate-300 mt-0.5 uppercase">Hora</span>
+              </div>
+
+              <div class="min-w-0">
+                <div class="flex flex-wrap items-center gap-2">
+                  <h3 class="text-base font-bold text-slate-900 truncate">
+                    {{ getEventShowName(ev) }}
+                  </h3>
+                  <span
+                    :class="[
+                      'inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold border',
+                      getStatusBadgeClasses(getEventStatus(ev))
+                    ]"
+                  >
+                    {{ getStatusLabel(getEventStatus(ev)) }}
+                  </span>
+                  <span
+                    v-if="ev.override?.is_active"
+                    class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-purple-100 text-purple-700"
+                    :title="ev.override?.reason || 'Estado modificado manualmente'"
+                  >
+                    ✋ Manual
+                  </span>
+                </div>
+                <p v-if="ev.override?.is_active && ev.override?.reason" class="text-xs text-slate-500 mt-1">
+                  Motivo: {{ ev.override.reason }}
+                </p>
               </div>
             </div>
-          </div>
-        </div>
 
-        <!-- Cambios Pendientes -->
-        <div class="bg-white rounded-xl shadow-lg p-6 border-l-4" :class="[
-          hasPendingSync ? 'border-yellow-500' : 'border-gray-300'
-        ]">
-          <div class="flex items-center gap-4">
-            <div class="flex-shrink-0">
-              <ExclamationTriangleIcon :class="[
-                'w-8 h-8',
-                hasPendingSync ? 'text-yellow-500' : 'text-gray-400'
-              ]" />
-            </div>
-            <div class="flex flex-col gap-1">
-              <h3 class="text-lg font-semibold text-gray-900">Cambios Pendientes</h3>
-              <p class="text-2xl font-bold" :class="[
-                hasPendingSync ? 'text-yellow-600' : 'text-gray-400'
-              ]">{{ pendingChangesCount }}</p>
-            </div>
-          </div>
-        </div>
+            <!-- Botones de acción claros -->
+            <div class="flex flex-wrap items-center gap-2 pt-3 lg:pt-0 border-t lg:border-t-0 border-slate-100 shrink-0">
+              <button
+                v-if="getEventStatus(ev) === 'CERRADO' || getEventStatus(ev) === 'CANCELADO' || ev.override?.is_active"
+                type="button"
+                @click="revertOverride(ev)"
+                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700 transition shadow-sm"
+                title="Restablecer a horario normal (Programado)"
+              >
+                <span>✅</span>
+                <span>Reabrir (Programado)</span>
+              </button>
 
-        <!-- Última Sincronización -->
-        <div class="bg-white rounded-xl shadow-lg p-6 border-l-4 border-gray-300">
-          <div class="flex items-center gap-4">
-            <div class="flex-shrink-0">
-              <ClockIcon class="w-8 h-8 text-gray-400" />
-            </div>
-            <div class="flex flex-col gap-1">
-              <h3 class="text-lg font-semibold text-gray-900">Última Sincronización</h3>
-              <p class="text-sm font-medium text-gray-600">{{ lastSyncTime || 'Nunca' }}</p>
+              <button
+                type="button"
+                @click="openOverrideModal(ev, 'CERRADO')"
+                :disabled="getEventStatus(ev) === 'CERRADO'"
+                class="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-red-200 bg-red-50/70 text-red-700 text-xs font-semibold hover:bg-red-100 transition disabled:opacity-40 disabled:cursor-not-allowed"
+              >
+                <span>🔒</span>
+                <span>Cerrar</span>
+              </button>
+
+              <button
+                type="button"
+                @click="openOverrideModal(ev, 'CANCELADO')"
+                :disabled="getEventStatus(ev) === 'CANCELADO'"
+                class="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-amber-200 bg-amber-50/70 text-amber-800 text-xs font-semibold hover:bg-amber-100 transition disabled:opacity-40 disabled:cursor-not-allowed"
+              >
+                <span>🚫</span>
+                <span>Cancelar</span>
+              </button>
+
+              <button
+                type="button"
+                @click="deletePassQuick(ev)"
+                class="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-slate-200 text-slate-600 text-xs font-medium hover:bg-purple-50 hover:text-purple-700 hover:border-purple-200 transition"
+                title="Quitar este pase (seguirá cerrado aunque se sincronice la API)"
+              >
+                <span>🗑️</span>
+                <span>Quitar pase</span>
+              </button>
             </div>
           </div>
         </div>
       </div>
-      <OverrideModal
+
+      <!-- ========================================================= -->
+      <!-- PESTAÑA 2: SINCRONIZACIÓN Y CAMBIOS                       -->
+      <!-- ========================================================= -->
+      <div v-else-if="activeTab === 'sync'" class="space-y-5">
+        <!-- Selector visual de modo -->
+        <div class="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm">
+          <h2 class="text-base font-bold text-slate-900 mb-1">¿Cómo quieres recibir los cambios de horarios?</h2>
+          <p class="text-xs text-slate-500 mb-4">
+            Elige si los horarios nuevos que llegan de la API del parque se publican solos o esperan tu aprobación.
+          </p>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <button
+              type="button"
+              @click="operationMode !== 'automatic' && changeOperationMode('automatic')"
+              :class="[
+                'text-left p-4 rounded-xl border-2 transition flex items-start gap-3',
+                operationMode === 'automatic'
+                  ? 'border-emerald-500 bg-emerald-50/60'
+                  : 'border-slate-200 hover:border-slate-300 bg-white'
+              ]"
+            >
+              <div class="text-2xl leading-none mt-0.5">⚡</div>
+              <div class="flex-1">
+                <div class="flex items-center justify-between">
+                  <span class="font-bold text-sm text-slate-900">Modo Automático</span>
+                  <span
+                    v-if="operationMode === 'automatic'"
+                    class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-600 text-white"
+                  >
+                    Activo
+                  </span>
+                </div>
+                <p class="text-xs text-slate-600 mt-1">
+                  Recomendado. Los horarios se actualizan solos en las pantallas sin intervención manual.
+                </p>
+              </div>
+            </button>
+
+            <button
+              type="button"
+              @click="operationMode !== 'manual' && changeOperationMode('manual')"
+              :class="[
+                'text-left p-4 rounded-xl border-2 transition flex items-start gap-3',
+                operationMode === 'manual'
+                  ? 'border-amber-500 bg-amber-50/60'
+                  : 'border-slate-200 hover:border-slate-300 bg-white'
+              ]"
+            >
+              <div class="text-2xl leading-none mt-0.5">✋</div>
+              <div class="flex-1">
+                <div class="flex items-center justify-between">
+                  <span class="font-bold text-sm text-slate-900">Modo Manual (Revisión)</span>
+                  <span
+                    v-if="operationMode === 'manual'"
+                    class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-600 text-white"
+                  >
+                    Activo
+                  </span>
+                </div>
+                <p class="text-xs text-slate-600 mt-1">
+                  Los cambios quedan retenidos abajo para que decidas cuáles aplicar y cuáles descartar.
+                </p>
+              </div>
+            </button>
+          </div>
+        </div>
+
+        <!-- Cambios pendientes -->
+        <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+          <div class="p-5 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h2 class="text-base font-bold text-slate-900">
+                Cambios Pendientes de Revisión
+              </h2>
+              <p class="text-xs text-slate-500 mt-0.5">
+                {{ hasPendingSync ? `Tienes ${pendingChangesCount} cambio(s) esperando confirmación.` : 'Todo está al día.' }}
+              </p>
+            </div>
+
+            <div v-if="hasPendingSync" class="flex flex-wrap items-center gap-2">
+              <BaseButton
+                @click="executeSyncManual"
+                :loading="syncInProgress"
+                variant="primary"
+                size="sm"
+              >
+                <CheckCircleIcon class="w-4 h-4 mr-1.5" />
+                Aplicar Todos ({{ pendingChangesCount }})
+              </BaseButton>
+
+              <BaseButton
+                v-if="hasSelectedChanges"
+                @click="applySelectedChanges"
+                :loading="selectiveActionInProgress"
+                variant="primary"
+                size="sm"
+                class="bg-emerald-600 hover:bg-emerald-700"
+              >
+                ✓ Aplicar ({{ selectedChangesCount }})
+              </BaseButton>
+
+              <BaseButton
+                v-if="hasSelectedChanges"
+                @click="discardSelectedChanges"
+                :loading="selectiveActionInProgress"
+                variant="outline"
+                size="sm"
+                class="text-red-600 border-red-300 hover:bg-red-50"
+              >
+                ✕ Descartar ({{ selectedChangesCount }})
+              </BaseButton>
+
+              <BaseButton
+                @click="cleanSkippedChanges"
+                variant="outline"
+                size="sm"
+              >
+                Forzar Aplicación
+              </BaseButton>
+            </div>
+          </div>
+
+          <div v-if="!hasPendingSync && !loading" class="p-10 text-center">
+            <div class="text-3xl mb-2">✅</div>
+            <p class="text-sm font-semibold text-slate-800">No hay cambios pendientes</p>
+            <p class="text-xs text-slate-500 mt-1">
+              Los horarios están sincronizados con las pantallas.
+            </p>
+          </div>
+
+          <div v-else>
+            <div v-if="hasPendingSync" class="px-5 py-2.5 bg-slate-50 border-b border-slate-100 flex items-center justify-between text-xs">
+              <label class="inline-flex items-center gap-2 font-medium text-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  :checked="allChangesSelected"
+                  @change="toggleAllChanges"
+                  class="w-4 h-4 text-indigo-600 border-slate-300 rounded focus:ring-indigo-500"
+                />
+                <span>Seleccionar todos ({{ pendingChangesCount }})</span>
+              </label>
+              <button
+                v-if="hasSelectedChanges"
+                type="button"
+                @click="selectedChanges.clear()"
+                class="text-indigo-600 hover:underline font-medium"
+              >
+                Limpiar selección
+              </button>
+            </div>
+
+            <BaseTable
+              :columns="pendingChangesColumns"
+              :data="pendingChanges"
+              :loading="loading"
+              :show-actions="false"
+              empty-message="No hay cambios pendientes"
+            >
+              <template #cell-select="{ row }">
+                <input
+                  type="checkbox"
+                  :checked="selectedChanges.has(row.id)"
+                  @change="toggleChangeSelection(row.id)"
+                  class="w-4 h-4 text-indigo-600 border-slate-300 rounded focus:ring-indigo-500"
+                />
+              </template>
+
+              <template #cell-type="{ row }">
+                <span :class="[
+                  'px-2.5 py-0.5 text-xs font-bold rounded-full',
+                  row.type === 'CREATE' ? 'bg-blue-100 text-blue-800' :
+                  row.type === 'UPDATE' ? 'bg-amber-100 text-amber-800' :
+                  'bg-red-100 text-red-800'
+                ]">
+                  {{ row.type === 'CREATE' ? 'Nuevo' : row.type === 'UPDATE' ? 'Modificado' : row.type }}
+                </span>
+              </template>
+
+              <template #cell-preview="{ row }">
+                <BaseButton
+                  @click="showChangePreview(row)"
+                  variant="outline"
+                  size="sm"
+                  class="text-indigo-600 border-indigo-200 hover:bg-indigo-50"
+                >
+                  <EyeIcon class="w-4 h-4 mr-1" />
+                  Ver
+                </BaseButton>
+              </template>
+            </BaseTable>
+          </div>
+        </div>
+      </div>
+
+      <!-- ========================================================= -->
+      <!-- PESTAÑA 3: HISTORIAL DE IMPORTACIONES                     -->
+      <!-- ========================================================= -->
+      <div v-else class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+        <div class="p-5 border-b border-slate-100 flex items-center justify-between">
+          <div>
+            <h2 class="text-base font-bold text-slate-900">Historial de Sincronizaciones e Importaciones</h2>
+            <p class="text-xs text-slate-500 mt-0.5">Registro de las últimas actualizaciones de horarios</p>
+          </div>
+        </div>
+
+        <BaseTable
+          :columns="importHistoryColumns"
+          :data="importHistory"
+          :loading="historyLoading"
+          :show-actions="false"
+          empty-message="Todavía no hay historial de importaciones"
+        >
+          <template #cell-status="{ row }">
+            <span :class="[
+              'px-2.5 py-0.5 text-xs font-bold rounded-full',
+              row.status === 'SUCCESS' || row.status === 'COMPLETED' ? 'bg-emerald-100 text-emerald-800' :
+              row.status === 'PARTIAL' ? 'bg-amber-100 text-amber-800' :
+              row.status === 'FAILED' ? 'bg-red-100 text-red-800' :
+              row.status === 'PENDING' ? 'bg-blue-100 text-blue-800' :
+              'bg-slate-100 text-slate-800'
+            ]">
+              {{ getHistoryStatusLabel(row.status) }}
+            </span>
+          </template>
+        </BaseTable>
+      </div>
+    </div>
+
+    <!-- Modales existentes -->
+    <OverrideModal
       :show="showOverrideModal"
       :selectedEvent="selectedEvent"
       :overrideStatus="overrideStatus"
@@ -359,368 +866,117 @@ onMounted(async () => {
       @close="showPreviewModal = false"
     />
 
-      <!-- Acciones -->
-      <div class="bg-white rounded-xl shadow-lg p-6">
-        <!-- Acciones Globales -->
-        <div class="flex flex-wrap gap-4 justify-center mb-4">
-          <BaseButton
-            v-if="hasPendingSync"
-            @click="executeSyncManual"
-            :loading="syncInProgress"
-            variant="primary"
-            class="px-6 py-3 text-lg"
-          >
-            <CheckCircleIcon class="w-5 h-5 mr-2" />
-            Aplicar Todos ({{ pendingChangesCount }})
-          </BaseButton>
-          
-          <BaseButton
-            @click="changeOperationMode(operationMode === 'automatic' ? 'manual' : 'automatic')"
-            variant="outline"
-            class="px-6 py-3"
-          >
-            Cambiar a {{ operationMode === 'automatic' ? 'Manual' : 'Automático' }}
-          </BaseButton>
-          
-          <BaseButton
-            v-if="hasPendingSync"
-            @click="cleanSkippedChanges"
-            variant="outline"
-            class="px-6 py-3"
-          >
-            Forzar Aplicación
-          </BaseButton>
+    <!-- Modal Importar JSON -->
+    <BaseModal
+      :isOpen="showImportModal"
+      @close="closeImportModal"
+      title="Importar Horarios (JSON)"
+      size="xl"
+    >
+      <div class="space-y-6">
+        <div>
+          <h3 class="text-base font-semibold text-slate-900 mb-3">Seleccionar Archivo JSON</h3>
+          <FileUpload
+            @fileCleared="clearValidation"
+            @proceed="handleFileSelected"
+          />
         </div>
-        
-        <!-- Acciones Selectivas -->
-        <div v-if="hasPendingSync" class="border-t pt-4">
-          <div class="flex flex-wrap gap-3 justify-center">
-            <BaseButton
-              v-if="hasSelectedChanges"
-              @click="applySelectedChanges"
-              :loading="selectiveActionInProgress"
-              variant="primary"
-              size="sm"
-              class="bg-green-600 hover:bg-green-700"
-            >
-              ✓ Aplicar Seleccionados ({{ selectedChangesCount }})
-            </BaseButton>
-            
-            <BaseButton
-              v-if="hasSelectedChanges"
-              @click="discardSelectedChanges"
-              :loading="selectiveActionInProgress"
-              variant="outline"
-              size="sm"
-              class="text-red-600 border-red-300 hover:bg-red-50"
-            >
-              × Descartar Seleccionados ({{ selectedChangesCount }})
-            </BaseButton>
-            
-            <BaseButton
-              v-if="!hasSelectedChanges && hasPendingSync"
-              @click="toggleAllChanges"
-              variant="outline"
-              size="sm"
-            >
-              Seleccionar Todos
-            </BaseButton>
-            
-            <BaseButton
-              v-if="hasSelectedChanges"
-              @click="selectedChanges.clear()"
-              variant="outline"
-              size="sm"
-            >
-              Limpiar Selección
-            </BaseButton>
-          </div>
-          
-          <p v-if="hasSelectedChanges" class="text-center text-sm text-gray-600 mt-2">
-            {{ selectedChangesCount }} de {{ pendingChangesCount }} cambios seleccionados
-          </p>
-        </div>
-      </div>
 
-      <!-- Cambios Pendientes - Table -->
-      <div class="bg-white rounded-xl shadow-lg overflow-hidden">
-        <div class="px-6 py-4 bg-gradient-to-r from-blue-50 to-indigo-50 border-b">
-          <div class="flex justify-between items-center">
-            <div>
-              <h2 class="text-xl font-bold text-gray-900">Cambios Pendientes</h2>
-              <p class="text-sm text-gray-600">Selecciona cambios individuales para aplicar o descartar</p>
+        <div v-if="hasValidationResults" class="space-y-4">
+          <div class="border-t pt-4">
+            <h3 class="text-base font-semibold text-slate-900 mb-3">Resultados de Validación</h3>
+
+            <div class="mb-4">
+              <span
+                v-if="validationStatus === 'valid'"
+                class="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium bg-emerald-100 text-emerald-800"
+              >
+                <CheckCircleIcon class="w-4 h-4 mr-1" />
+                Válido - Importado correctamente
+              </span>
+              <span
+                v-else-if="validationStatus === 'warnings'"
+                class="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium bg-amber-100 text-amber-800"
+              >
+                <ExclamationTriangleIcon class="w-4 h-4 mr-1" />
+                Advertencias - Se puede importar con confirmación
+              </span>
+              <span
+                v-else
+                class="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium bg-red-100 text-red-800"
+              >
+                <ExclamationTriangleIcon class="w-4 h-4 mr-1" />
+                Errores - No se puede importar
+              </span>
             </div>
-            <div v-if="hasPendingSync" class="flex items-center gap-2">
-              <input
-                type="checkbox"
-                :checked="allChangesSelected"
-                @change="toggleAllChanges"
-                class="w-4 h-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500"
-              />
-              <label class="text-sm font-medium text-gray-700">
-                Seleccionar Todos
-              </label>
+
+            <div v-if="validationStats" class="bg-slate-50 rounded-xl p-4">
+              <div class="grid grid-cols-3 gap-4 text-sm text-center">
+                <div>
+                  <div class="text-2xl font-bold text-slate-900">{{ validationStats.totalEvents }}</div>
+                  <div class="text-slate-500">Total eventos</div>
+                </div>
+                <div>
+                  <div class="text-2xl font-bold text-emerald-600">{{ validationStats.newEvents }}</div>
+                  <div class="text-slate-500">Nuevos</div>
+                </div>
+                <div>
+                  <div class="text-2xl font-bold text-blue-600">{{ validationStats.updatedEvents }}</div>
+                  <div class="text-slate-500">Actualizaciones</div>
+                </div>
+              </div>
             </div>
           </div>
         </div>
-        
-        <BaseTable
-          :columns="pendingChangesColumns"
-          :data="pendingChanges"
-          :loading="loading"
-          :show-actions="false"
-          empty-message="No hay cambios pendientes"
-        >
-          <template #cell-select="{ row }">
-            <input
-              type="checkbox"
-              :checked="selectedChanges.has(row.id)"
-              @change="toggleChangeSelection(row.id)"
-              class="w-4 h-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500"
-            />
-          </template>
-          
-          <template #cell-type="{ row }">
-            <span :class="[ 
-              'px-3 py-1 text-xs font-bold rounded-full',
-              row.type === 'CREATE' ? 'bg-blue-100 text-blue-800' :
-              row.type === 'UPDATE' ? 'bg-yellow-100 text-yellow-800' :
-              'bg-red-100 text-red-800'
-            ]">
-              {{ row.type }}
-            </span>
-          </template>
-          
-          <template #cell-preview="{ row }">
-            <BaseButton
-              @click="showChangePreview(row)"
-              variant="outline"
-              size="sm"
-              class="text-blue-600 border-blue-300 hover:bg-blue-50"
-            >
-              <EyeIcon class="w-4 h-4 mr-1" />
-              Ver Detalles
-            </BaseButton>
-          </template>
-        </BaseTable>
+
+        <div v-if="isValidating" class="flex items-center justify-center py-6">
+          <div class="animate-spin rounded-full h-7 w-7 border-b-2 border-indigo-600"></div>
+          <span class="ml-3 text-sm text-slate-600">Validando archivo...</span>
+        </div>
+
+        <div v-if="isImporting" class="flex items-center justify-center py-6">
+          <div class="animate-spin rounded-full h-7 w-7 border-b-2 border-emerald-600"></div>
+          <span class="ml-3 text-sm text-slate-600">Importando datos...</span>
+        </div>
       </div>
 
-      <!-- Historial de Importaciones -->
-      <div class="bg-white rounded-xl shadow-lg overflow-hidden">
-        <div class="px-6 py-4 bg-gradient-to-r from-green-50 to-emerald-50 border-b">
-          <h2 class="text-xl font-bold text-gray-900">Historial de Importaciones</h2>
-          <p class="text-sm text-gray-600">Registro de sincronizaciones anteriores</p>
-        </div>
-        
-        <BaseTable
-          :columns="importHistoryColumns"
-          :data="importHistory"
-          :loading="historyLoading"
-          :show-actions="false"
-          empty-message="No hay historial de importaciones"
+      <template #footer>
+        <BaseButton
+          @click="closeImportModal"
+          variant="secondary"
+          :disabled="isValidating || isImporting"
         >
-          <template #cell-status="{ row }">
-            <span :class="[ 
-              'px-3 py-1 text-xs font-bold rounded-full',
-              row.status === 'SUCCESS' || row.status === 'COMPLETED' ? 'bg-green-100 text-green-800' :
-              row.status === 'PARTIAL' ? 'bg-yellow-100 text-yellow-800' :
-              row.status === 'FAILED' ? 'bg-red-100 text-red-800' :
-              row.status === 'PENDING' ? 'bg-blue-100 text-blue-800' :
-              'bg-gray-100 text-gray-800'
-            ]">
-              {{ row.status }}
-            </span>
-          </template>
-        </BaseTable>
-      </div>
+          Cerrar
+        </BaseButton>
 
-      <!-- Eventos de Hoy con Overrides -->
-      <div class="bg-white rounded-xl shadow-lg overflow-hidden">
-        <div class="px-6 py-4 bg-gradient-to-r from-purple-50 to-pink-50 border-b">
-          <h2 class="text-xl font-bold text-gray-900">Eventos de Hoy - Overrides Manuales</h2>
-          <p class="text-sm text-gray-600">Forzar estados CERRADO/CANCELADO para contingencias</p>
-        </div>
-        
-        <BaseTable
-          :columns="eventsColumns"
-          :data="todayEvents"
-          :loading="eventsLoading"
-          :show-actions="false"
-          empty-message="No hay eventos programados para hoy"
+        <BaseButton
+          v-if="hasValidationResults && validationStatus === 'warnings'"
+          @click="handleStopProcess"
+          variant="secondary"
+          :disabled="isValidating || isImporting"
+          class="border-red-300 text-red-600 hover:bg-red-50"
         >
-          <template #cell-calculated_status="{ row }">
-            <span :class="[ 
-              'px-3 py-1 text-xs font-bold rounded-full',
-              row.calculated_status === 'ABIERTO' ? 'bg-green-100 text-green-800' :
-              row.calculated_status === 'CERRADO' ? 'bg-red-100 text-red-800' :
-              row.calculated_status === 'CANCELADO' ? 'bg-yellow-100 text-yellow-800' :
-              'bg-gray-100 text-gray-800'
-            ]">
-              {{ row.calculated_status || 'PROGRAMADO' }}
-            </span>
-          </template>
-          
-          <template #cell-actions="{ row }">
-            <div class="flex flex-wrap gap-2">
-              <BaseButton
-                v-if="row.calculated_status === 'CANCELADO' || row.calculated_status === 'CERRADO' || row.override?.is_active"
-                @click="revertOverride(row)"
-                variant="primary"
-                size="sm"
-                class="bg-blue-600 hover:bg-blue-700 text-white font-medium"
-                title="Reabrir pase y restablecer a estado Programado"
-              >
-                📅 Poner PROGRAMADO (Abrir)
-              </BaseButton>
-              <BaseButton
-                @click="openOverrideModal(row, 'CERRADO')"
-                variant="outline"
-                size="sm"
-                :disabled="row.calculated_status === 'CERRADO'"
-                class="text-red-600 border-red-300 hover:bg-red-50"
-              >
-                Forzar CERRADO
-              </BaseButton>
-              <BaseButton
-                @click="openOverrideModal(row, 'CANCELADO')"
-                variant="outline"
-                size="sm"
-                :disabled="row.calculated_status === 'CANCELADO'"
-                class="text-yellow-600 border-yellow-300 hover:bg-yellow-50"
-              >
-                Forzar CANCELADO
-              </BaseButton>
-              <BaseButton
-                @click="deletePassQuick(row)"
-                variant="outline"
-                size="sm"
-                class="text-purple-700 border-purple-300 hover:bg-purple-50 bg-purple-50 font-medium"
-                title="Eliminar pase: permanece cerrado tras reimportaciones API y se puede reabrir"
-              >
-                🗑️ Eliminar Pase
-              </BaseButton>
-            </div>
-          </template>
-        </BaseTable>
-      </div>
-    </div>
+          Detener proceso
+        </BaseButton>
+
+        <BaseButton
+          v-if="hasValidationResults && validationStatus === 'warnings'"
+          @click="handleImportConfirm"
+          variant="primary"
+          :disabled="isValidating || isImporting"
+          :loading="isImporting"
+          class="bg-amber-600 hover:bg-amber-700"
+        >
+          Continuar a pesar de advertencias
+        </BaseButton>
+
+        <div
+          v-if="hasValidationResults && validationStatus === 'valid'"
+          class="text-sm text-emerald-600 font-semibold"
+        >
+          ✅ Importación completada
+        </div>
+      </template>
+    </BaseModal>
   </div>
-
-  <!-- Import Modal -->
-  <BaseModal
-    :isOpen="showImportModal"
-    @close="closeImportModal"
-    title="Importar Eventos"
-    size="xl"
-  >
-    <div class="space-y-6">
-      <!-- File Upload Section -->
-      <div>
-        <h3 class="text-lg font-medium text-gray-900 mb-4">Seleccionar Archivo JSON</h3>
-        <FileUpload 
-          @fileCleared="clearValidation"
-          @proceed="handleFileSelected"
-        />
-      </div>
-
-      <!-- Validation Results -->
-      <div v-if="hasValidationResults" class="space-y-4">
-        <div class="border-t pt-4">
-          <h3 class="text-lg font-medium text-gray-900 mb-4">Resultados de Validación</h3>
-          
-          <!-- Status Badge -->
-          <div class="mb-4">
-            <span v-if="validationStatus === 'valid'" 
-              class="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium bg-green-100 text-green-800">
-              <CheckCircleIcon class="w-4 h-4 mr-1" />
-              Válido - Listo para importar
-            </span>
-            <span v-else-if="validationStatus === 'warnings'" 
-              class="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium bg-yellow-100 text-yellow-800">
-              <ExclamationTriangleIcon class="w-4 h-4 mr-1" />
-              Warnings - Se puede importar con advertencias
-            </span>
-            <span v-else 
-              class="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium bg-red-100 text-red-800">
-              <ExclamationTriangleIcon class="w-4 h-4 mr-1" />
-              Errores - No se puede importar
-            </span>
-          </div>
-
-          <!-- Summary -->
-          <div v-if="validationStats" class="bg-gray-50 rounded-lg p-4">
-            <div class="grid grid-cols-3 gap-4 text-sm text-center">
-              <div>
-                <div class="text-2xl font-bold text-gray-900">{{ validationStats.totalEvents }}</div>
-                <div class="text-gray-600">Total eventos</div>
-              </div>
-              <div>
-                <div class="text-2xl font-bold text-green-600">{{ validationStats.newEvents }}</div>
-                <div class="text-gray-600">Nuevos</div>
-              </div>
-              <div>
-                <div class="text-2xl font-bold text-blue-600">{{ validationStats.updatedEvents }}</div>
-                <div class="text-gray-600">Actualizaciones</div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- Loading States -->
-      <div v-if="isValidating" class="flex items-center justify-center py-8">
-        <div class="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
-        <span class="ml-3 text-gray-600">Validando archivo...</span>
-      </div>
-
-      <div v-if="isImporting" class="flex items-center justify-center py-8">
-        <div class="animate-spin rounded-full h-8 w-8 border-b-2 border-green-600"></div>
-        <span class="ml-3 text-gray-600">Importando datos...</span>
-      </div>
-      
-    </div>
-
-    <!-- Modal Actions -->
-    <template #footer>
-      <BaseButton
-        @click="closeImportModal"
-        variant="secondary"
-        :disabled="isValidating || isImporting"
-      >
-        Cancelar
-      </BaseButton>
-      
-      <!-- For files with warnings: show both Continue and Stop options -->
-      <BaseButton
-        v-if="hasValidationResults && validationStatus === 'warnings'"
-        @click="handleStopProcess"
-        variant="secondary"
-        :disabled="isValidating || isImporting"
-        class="border-red-300 text-red-600 hover:bg-red-50"
-      >
-        Detener proceso
-      </BaseButton>
-      
-      <BaseButton
-        v-if="hasValidationResults && validationStatus === 'warnings'"
-        @click="handleImportConfirm"
-        variant="primary"
-        :disabled="isValidating || isImporting"
-        :loading="isImporting"
-        class="bg-yellow-600 hover:bg-yellow-700"
-      >
-        Continuar a pesar de advertencias
-      </BaseButton>
-      
-      <!-- For files with valid status: show success info -->
-      <div
-        v-if="hasValidationResults && validationStatus === 'valid'"
-        class="text-sm text-green-600 font-medium"
-      >
-        ✅ Importación completada exitosamente
-      </div>
-      
-      <!-- For files with errors: no additional buttons (only Cancel) -->
-    </template>
-  </BaseModal>
 </template>
