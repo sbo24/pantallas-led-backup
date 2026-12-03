@@ -230,7 +230,7 @@ export function useEventsView() {
     }
   }
 
-  const createOverride = async (event: any, status: 'CERRADO' | 'CANCELADO', reason: string) => {
+  const createOverride = async (event: any, status: 'ABIERTO' | 'CERRADO' | 'CANCELADO', reason: string) => {
     if (reason.length < 10) {
       showErrorToast('La razón debe tener al menos 10 caracteres')
       return false

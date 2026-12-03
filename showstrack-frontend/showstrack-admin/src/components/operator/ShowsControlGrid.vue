@@ -75,55 +75,54 @@
         
         <!-- Control buttons -->
         <div class="control-buttons">
-          <!-- Si el show está CANCELADO o CERRADO con override -->
-          <template v-if="show.current_pass?.status === 'CANCELADO' || show.current_pass?.status === 'CERRADO' || show.hasOverride">
-            <button 
-              @click="revertToProgramado(show)"
-              class="control-btn program-btn inline-flex items-center gap-1.5"
-              title="Reabrir espectáculo y restablecer a estado Programado"
-            >
-              <CalendarDaysIcon class="w-4 h-4" />
-              <span>Poner en Programado (Abrir)</span>
-            </button>
-            <button 
-              @click="deletePassQuick(show)"
-              class="control-btn delete-btn inline-flex items-center gap-1.5"
-              title="Eliminar pase: se mantendrá cerrado tras recargas de API y podrás reabrirlo"
-            >
-              <TrashIcon class="w-4 h-4" />
-              <span>Eliminar Pase</span>
-            </button>
-          </template>
+          <button 
+            @click="openOverrideModal(show, 'ABIERTO')"
+            class="control-btn open-btn inline-flex items-center gap-1.5"
+            :disabled="show.current_pass?.status === 'ABIERTO'"
+            title="Forzar estado ABIERTO en pantallas"
+          >
+            <LockOpenIcon class="w-4 h-4" />
+            <span>Abrir</span>
+          </button>
+
+          <button 
+            @click="openOverrideModal(show, 'CERRADO')"
+            class="control-btn close-btn inline-flex items-center gap-1.5"
+            :disabled="show.current_pass?.status === 'CERRADO'"
+            title="Forzar estado CERRADO en pantallas"
+          >
+            <LockClosedIcon class="w-4 h-4" />
+            <span>Cerrar</span>
+          </button>
           
-          <!-- Estado normal -->
-          <template v-else>
-            <button 
-              @click="openOverrideModal(show, 'CERRADO')"
-              class="control-btn close-btn inline-flex items-center gap-1.5"
-              :disabled="show.current_pass?.status === 'CERRADO'"
-            >
-              <LockClosedIcon class="w-4 h-4" />
-              <span>Cerrar</span>
-            </button>
-            
-            <button 
-              @click="openOverrideModal(show, 'CANCELADO')"
-              class="control-btn cancel-btn inline-flex items-center gap-1.5"
-              :disabled="show.current_pass?.status === 'CANCELADO'"
-            >
-              <ExclamationTriangleIcon class="w-4 h-4" />
-              <span>Cancelar</span>
-            </button>
-            
-            <button 
-              @click="deletePassQuick(show)"
-              class="control-btn delete-btn inline-flex items-center gap-1.5"
-              title="Eliminar pase: se mantendrá cerrado tras recargas de API y podrás reabrirlo"
-            >
-              <TrashIcon class="w-4 h-4" />
-              <span>Eliminar Pase</span>
-            </button>
-          </template>
+          <button 
+            @click="openOverrideModal(show, 'CANCELADO')"
+            class="control-btn cancel-btn inline-flex items-center gap-1.5"
+            :disabled="show.current_pass?.status === 'CANCELADO'"
+            title="Forzar estado CANCELADO en pantallas"
+          >
+            <ExclamationTriangleIcon class="w-4 h-4" />
+            <span>Cancelar</span>
+          </button>
+
+          <button 
+            v-if="show.hasOverride || show.current_pass?.status === 'CANCELADO' || show.current_pass?.status === 'CERRADO'"
+            @click="revertToProgramado(show)"
+            class="control-btn program-btn inline-flex items-center gap-1.5"
+            title="Quitar estado manual y volver al horario automático"
+          >
+            <CalendarDaysIcon class="w-4 h-4" />
+            <span>Auto</span>
+          </button>
+          
+          <button 
+            @click="deletePassQuick(show)"
+            class="control-btn delete-btn inline-flex items-center gap-1.5"
+            title="Eliminar pase: se mantendrá cerrado tras recargas de API y podrás reabrirlo"
+          >
+            <TrashIcon class="w-4 h-4" />
+            <span>Eliminar Pase</span>
+          </button>
         </div>
       </div>
     </div>
@@ -155,6 +154,7 @@ import {
   CalendarDaysIcon,
   TrashIcon,
   LockClosedIcon,
+  LockOpenIcon,
   ExclamationTriangleIcon
 } from '@heroicons/vue/24/outline'
 
@@ -179,7 +179,7 @@ interface Show {
 }
 
 interface OverrideData {
-  status: string
+  status: 'ABIERTO' | 'CERRADO' | 'CANCELADO'
 }
 
 // Props
@@ -296,7 +296,7 @@ const deletePassQuick = async (show: Show) => {
   }
 }
 
-const openOverrideModal = (show: Show, status: string) => {
+const openOverrideModal = (show: Show, status: 'ABIERTO' | 'CERRADO' | 'CANCELADO') => {
   selectedShow.value = show
   pendingOverride.value = { status }
   showOverrideModal.value = true
@@ -661,6 +661,17 @@ const getStatusLabel = (status: string) => {
 .control-btn:disabled {
   opacity: 0.5;
   cursor: not-allowed;
+}
+
+.open-btn {
+  background: #ecfdf5;
+  color: #047857;
+  border-color: #a7f3d0;
+}
+
+.open-btn:hover:not(:disabled) {
+  background: #d1fae5;
+  border-color: #6ee7b7;
 }
 
 .close-btn {

@@ -29,6 +29,7 @@ import {
   MagnifyingGlassIcon,
   XMarkIcon,
   LockClosedIcon,
+  LockOpenIcon,
   NoSymbolIcon,
   TrashIcon,
   CheckIcon
@@ -70,7 +71,7 @@ const refreshingAll = ref(false)
 const showOverrideModal = ref(false)
 const showImportModal = ref(false)
 const selectedEvent = ref<any>(null)
-const overrideStatus = ref<'CERRADO' | 'CANCELADO'>('CERRADO')
+const overrideStatus = ref<'ABIERTO' | 'CERRADO' | 'CANCELADO'>('CERRADO')
 const showPreviewModal = ref(false)
 const selectedChange = ref<any>(null)
 const uploadedFile = ref<File | null>(null)
@@ -122,7 +123,7 @@ const filteredTodayEvents = computed(() => {
 // ==========================================
 // ACCIONES SOBRE PASES DE HOY
 // ==========================================
-const openOverrideModal = (event: any, status: 'CERRADO' | 'CANCELADO') => {
+const openOverrideModal = (event: any, status: 'ABIERTO' | 'CERRADO' | 'CANCELADO') => {
   selectedEvent.value = event
   overrideStatus.value = status
   showOverrideModal.value = true
@@ -615,14 +616,13 @@ onMounted(async () => {
             <!-- Botones de acción claros -->
             <div class="flex flex-wrap items-center gap-2 pt-3 lg:pt-0 border-t lg:border-t-0 border-slate-100 shrink-0">
               <button
-                v-if="getEventStatus(ev) === 'CERRADO' || getEventStatus(ev) === 'CANCELADO' || ev.override?.is_active"
                 type="button"
-                @click="revertOverride(ev)"
-                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700 transition shadow-sm"
-                title="Restablecer a horario normal (Programado)"
+                @click="openOverrideModal(ev, 'ABIERTO')"
+                :disabled="getEventStatus(ev) === 'ABIERTO'"
+                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-emerald-200 bg-emerald-50/70 text-emerald-700 text-xs font-semibold hover:bg-emerald-100 transition disabled:opacity-40 disabled:cursor-not-allowed"
               >
-                <CheckCircleIcon class="w-3.5 h-3.5" />
-                <span>Reabrir (Programado)</span>
+                <LockOpenIcon class="w-3.5 h-3.5" />
+                <span>Abrir</span>
               </button>
 
               <button
@@ -643,6 +643,17 @@ onMounted(async () => {
               >
                 <NoSymbolIcon class="w-3.5 h-3.5" />
                 <span>Cancelar</span>
+              </button>
+
+              <button
+                v-if="getEventStatus(ev) === 'CERRADO' || getEventStatus(ev) === 'CANCELADO' || ev.override?.is_active"
+                type="button"
+                @click="revertOverride(ev)"
+                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700 transition shadow-sm"
+                title="Quitar estado manual y volver al horario automático"
+              >
+                <CheckCircleIcon class="w-3.5 h-3.5" />
+                <span>Auto</span>
               </button>
 
               <button

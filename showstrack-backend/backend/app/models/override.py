@@ -37,7 +37,7 @@ class StatusOverride(Base, BaseModel):
     
     # Constraints
     __table_args__ = (
-        CheckConstraint("override_status IN ('CERRADO', 'CANCELADO')", name='ck_override_status_valid'),
+        CheckConstraint("override_status IN ('ABIERTO', 'CERRADO', 'CANCELADO')", name='ck_override_status_valid'),
         # Solo un override activo por evento
         Index('idx_overrides_active_unique', 'scheduled_event_id', unique=True, postgresql_where=Column('is_active') == True),
         Index('idx_overrides_active', 'scheduled_event_id', postgresql_where=Column('is_active') == True),

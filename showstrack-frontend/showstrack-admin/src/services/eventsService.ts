@@ -65,7 +65,7 @@ export const changeOperationMode = async (newMode: 'automatic' | 'manual') => {
   return res.json()
 }
 
-export const createOverride = async (eventId: string, status: 'CERRADO' | 'CANCELADO', reason: string) => {
+export const createOverride = async (eventId: string, status: 'ABIERTO' | 'CERRADO' | 'CANCELADO', reason: string) => {
   const res = await fetch(`${API_BASE_URL}/api/admin/events/${eventId}/override`, {
     method: 'PATCH',
     headers: getAuthHeaders(),
