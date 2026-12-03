@@ -162,6 +162,19 @@
             <!-- Mensaje personalizado -->
             <div class="message-section">
               <h3 class="subsection-title">💬 Mensaje Personalizado en Pantalla</h3>
+              <div class="preset-messages-row">
+                <button
+                  v-for="preset in presetMessages"
+                  :key="preset.label"
+                  type="button"
+                  class="preset-msg-chip"
+                  :class="{ active: customMessage.trim() === preset.text }"
+                  @click="customMessage = preset.text"
+                  :title="preset.text"
+                >
+                  {{ preset.label }}
+                </button>
+              </div>
               <div class="message-editor">
                 <textarea
                   v-model="customMessage"
@@ -211,6 +224,30 @@ const activeTab = ref<'shows' | 'slides'>('shows')
 const layoutMode = ref<'split' | 'controls_only' | 'preview_only'>('split')
 const demoMode = ref(false)
 const customMessage = ref('')
+
+// Mensajes predeterminados rápidos (máx. 100 caracteres)
+const presetMessages = [
+  {
+    label: '📱 APP Oficial',
+    text: 'Consulte toda la información a tiempo real en la APP oficial'
+  },
+  {
+    label: '🌧️ Meteorología',
+    text: 'Por condiciones meteorológicas, algunos horarios pueden sufrir cambios'
+  },
+  {
+    label: '⏰ Antelación',
+    text: 'Recomendamos acudir a los espectáculos con 30 minutos de antelación'
+  },
+  {
+    label: '🌙 Últimos pases',
+    text: 'Últimos pases del día. Gracias por su visita a Puy du Fou España'
+  },
+  {
+    label: '🚪 Cierre del parque',
+    text: 'El parque cerrará próximamente. Les deseamos un feliz regreso'
+  }
+]
 const publicPreviewFrame = ref<HTMLIFrameElement>()
 const iframeReloadKey = ref(0)
 
@@ -905,6 +942,36 @@ onUnmounted(() => {
 
 .message-section-full {
   margin-top: 0.25rem;
+}
+
+.preset-messages-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-bottom: 0.55rem;
+}
+
+.preset-msg-chip {
+  padding: 0.28rem 0.6rem;
+  border-radius: 9999px;
+  border: 1px solid #cbd5e1;
+  background: #f8fafc;
+  color: #334155;
+  font-size: 0.75rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.preset-msg-chip:hover {
+  background: #e2e8f0;
+  color: #0f172a;
+}
+
+.preset-msg-chip.active {
+  background: #eff6ff;
+  color: #1d4ed8;
+  border-color: #2563eb;
 }
 
 .preview-action-links {
