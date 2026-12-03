@@ -148,8 +148,9 @@
                   <input 
                     type="radio" 
                     name="mode-schedule-master" 
-                    :value="true" 
-                    v-model="scheduleConfig.all_day" 
+                    value="all_day" 
+                    :checked="scheduleHoursMode === 'all_day'"
+                    @change="setScheduleHoursMode('all_day')" 
                   />
                   <span>Todo el día</span>
                 </label>
@@ -157,14 +158,26 @@
                   <input 
                     type="radio" 
                     name="mode-schedule-master" 
-                    :value="false" 
-                    v-model="scheduleConfig.all_day" 
+                    value="same" 
+                    :checked="scheduleHoursMode === 'same'"
+                    @change="setScheduleHoursMode('same')" 
                   />
-                  <span>Horas específicas</span>
+                  <span>Mismo horario</span>
+                </label>
+                <label class="radio-chip">
+                  <input 
+                    type="radio" 
+                    name="mode-schedule-master" 
+                    value="per_day" 
+                    :checked="scheduleHoursMode === 'per_day'"
+                    @change="setScheduleHoursMode('per_day')" 
+                  />
+                  <span>Por día</span>
                 </label>
               </div>
 
-              <div v-if="!scheduleConfig.all_day" class="time-range-group">
+              <!-- Mismo horario para todos los días activos -->
+              <div v-if="scheduleHoursMode === 'same'" class="time-range-group">
                 <div class="time-input-group">
                   <span class="time-prefix">Desde</span>
                   <input type="time" v-model="scheduleConfig.start_time" class="time-picker" />
@@ -173,6 +186,34 @@
                 <div class="time-input-group">
                   <span class="time-prefix">Hasta</span>
                   <input type="time" v-model="scheduleConfig.end_time" class="time-picker" />
+                </div>
+              </div>
+
+              <!-- Horario diferente por día de la semana -->
+              <div v-else-if="scheduleHoursMode === 'per_day'" class="per-day-hours-list">
+                <div
+                  v-for="day in visibleScheduleDays"
+                  :key="'hours-' + day.value"
+                  class="per-day-row"
+                >
+                  <span class="per-day-badge">{{ day.label }}</span>
+                  <div class="time-input-group">
+                    <span class="time-prefix">Desde</span>
+                    <input
+                      type="time"
+                      v-model="scheduleConfig.day_schedules![String(day.value)].start_time"
+                      class="time-picker"
+                    />
+                  </div>
+                  <span class="time-divider">➔</span>
+                  <div class="time-input-group">
+                    <span class="time-prefix">Hasta</span>
+                    <input
+                      type="time"
+                      v-model="scheduleConfig.day_schedules![String(day.value)].end_time"
+                      class="time-picker"
+                    />
+                  </div>
                 </div>
               </div>
             </div>
@@ -258,6 +299,24 @@
             @change="onFileSelected"
             style="display: none;" 
           />
+
+          <button
+            type="button"
+            @click="exportPlanPDF"
+            class="btn-action btn-export-pdf"
+            title="Generar informe visual en PDF con miniaturas de las imágenes y toda la programación"
+          >
+            📑 Exportar PDF
+          </button>
+
+          <button
+            type="button"
+            @click="exportPlanCSV"
+            class="btn-action btn-export-csv"
+            title="Descargar el plan de rotación completo en formato CSV compatible con Excel"
+          >
+            📊 Excel (CSV)
+          </button>
         </div>
 
         <div class="toolbar-right">
@@ -505,6 +564,11 @@ import { useNotifications } from '@/composables'
 import { useAuthStore } from '@/stores/auth'
 import { getApiBaseUrl } from '@/utils/api'
 
+export interface DayTimeRange {
+  start_time: string
+  end_time: string
+}
+
 export interface RotationItem {
   id: string
   type: 'schedule' | 'image'
@@ -513,6 +577,8 @@ export interface RotationItem {
   duration_seconds: number
   enabled: boolean
   all_day: boolean
+  per_day_hours?: boolean
+  day_schedules?: Record<string, DayTimeRange>
   start_time?: string
   end_time?: string
   days_mode?: 'all' | 'weekdays' | 'dates'
@@ -678,6 +744,23 @@ const config = ref<SlidesConfig>({
   ]
 })
 
+// Construye el mapa de horarios por día (1=Lun..6=Sáb, 0=Dom)
+const createDefaultDaySchedules = (
+  fallbackStart = '08:00',
+  fallbackEnd = '20:00',
+  existing?: Record<string, Partial<DayTimeRange>>
+): Record<string, DayTimeRange> => {
+  const map: Record<string, DayTimeRange> = {}
+  for (const d of WEEKDAYS) {
+    const key = String(d.value)
+    map[key] = {
+      start_time: existing?.[key]?.start_time || fallbackStart,
+      end_time: existing?.[key]?.end_time || fallbackEnd
+    }
+  }
+  return map
+}
+
 // Configuración única del Iframe de Horarios
 const createDefaultSchedule = (): RotationItem => ({
   id: 'schedule_master',
@@ -686,6 +769,8 @@ const createDefaultSchedule = (): RotationItem => ({
   duration_seconds: 30,
   enabled: true,
   all_day: true,
+  per_day_hours: false,
+  day_schedules: createDefaultDaySchedules('08:00', '20:00'),
   start_time: '08:00',
   end_time: '20:00',
   days_mode: 'all',
@@ -696,6 +781,37 @@ const createDefaultSchedule = (): RotationItem => ({
 
 const scheduleConfig = ref<RotationItem>(createDefaultSchedule())
 const imageItems = ref<RotationItem[]>([])
+
+const scheduleHoursMode = computed<'all_day' | 'same' | 'per_day'>(() => {
+  if (scheduleConfig.value.all_day) return 'all_day'
+  return scheduleConfig.value.per_day_hours ? 'per_day' : 'same'
+})
+
+const setScheduleHoursMode = (mode: 'all_day' | 'same' | 'per_day') => {
+  if (mode === 'all_day') {
+    scheduleConfig.value.all_day = true
+    scheduleConfig.value.per_day_hours = false
+  } else if (mode === 'same') {
+    scheduleConfig.value.all_day = false
+    scheduleConfig.value.per_day_hours = false
+  } else {
+    scheduleConfig.value.all_day = false
+    scheduleConfig.value.per_day_hours = true
+    scheduleConfig.value.day_schedules = createDefaultDaySchedules(
+      scheduleConfig.value.start_time || '08:00',
+      scheduleConfig.value.end_time || '20:00',
+      scheduleConfig.value.day_schedules
+    )
+  }
+}
+
+const visibleScheduleDays = computed(() => {
+  if (scheduleConfig.value.days_mode === 'weekdays') {
+    const active = scheduleConfig.value.active_days || []
+    return WEEKDAYS.filter(d => active.includes(d.value))
+  }
+  return WEEKDAYS
+})
 
 const enabledImagesCount = computed(() => imageItems.value.filter(i => i.enabled).length)
 
@@ -834,6 +950,572 @@ const removeItem = (index: number) => {
   showSuccessToast(`Eliminado: ${item.title}`)
 }
 
+// Formatear días de la semana legibles para exportación
+const formatWeekdaysForExport = (days?: number[]): string => {
+  if (!Array.isArray(days) || days.length === 0) return 'Todos'
+  if (days.length === 7) return 'Lun, Mar, Mié, Jue, Vie, Sáb, Dom'
+  const labelMap: Record<number, string> = {
+    1: 'Lun',
+    2: 'Mar',
+    3: 'Mié',
+    4: 'Jue',
+    5: 'Vie',
+    6: 'Sáb',
+    0: 'Dom'
+  }
+  return [...days]
+    .sort((a, b) => (a === 0 ? 7 : a) - (b === 0 ? 7 : b))
+    .map(d => labelMap[d] ?? String(d))
+    .join(', ')
+}
+
+const escapeCsvCell = (val: unknown): string => {
+  const str = String(val ?? '')
+  if (str.includes(';') || str.includes('"') || str.includes('\n')) {
+    return `"${str.replace(/"/g, '""')}"`
+  }
+  return str
+}
+
+const triggerDownload = (content: string, filename: string, mimeType: string) => {
+  const blob = new Blob([content], { type: mimeType })
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = filename
+  document.body.appendChild(link)
+  link.click()
+  document.body.removeChild(link)
+  URL.revokeObjectURL(url)
+}
+
+const getExportDateStamp = (): string => {
+  const now = new Date()
+  const y = now.getFullYear()
+  const m = String(now.getMonth() + 1).padStart(2, '0')
+  const d = String(now.getDate()).padStart(2, '0')
+  return `${y}-${m}-${d}`
+}
+
+// Exportar plan completo en CSV (compatible con Excel en español)
+const exportPlanCSV = () => {
+  const headers = [
+    'Orden',
+    'Tipo',
+    'Título',
+    'Estado',
+    'Duración (s)',
+    'Modo Horario',
+    'Hora Inicio',
+    'Hora Fin',
+    'Modo Días',
+    'Días de Semana',
+    'Fecha Inicio',
+    'Fecha Fin',
+    'URL Imagen'
+  ]
+
+  const formatRow = (order: string, item: RotationItem) => {
+    const isPerDay = !item.all_day && item.per_day_hours && item.day_schedules
+    const modeHours = item.all_day
+      ? 'Todo el día'
+      : isPerDay
+      ? 'Horario por día'
+      : 'Horas específicas'
+    const modeDays =
+      item.days_mode === 'weekdays'
+        ? 'Días de semana'
+        : item.days_mode === 'dates'
+        ? 'Rango de fechas'
+        : 'Todos los días'
+
+    const perDaySummary = isPerDay
+      ? WEEKDAYS
+          .filter(d => item.days_mode !== 'weekdays' || isDayActive(item, d.value))
+          .map(d => {
+            const ds = item.day_schedules?.[String(d.value)]
+            return `${d.label}: ${ds?.start_time || item.start_time || '08:00'}-${ds?.end_time || item.end_time || '20:00'}`
+          })
+          .join(' | ')
+      : ''
+
+    return [
+      order,
+      item.type === 'schedule' ? 'Horario Iframe' : 'Imagen',
+      item.title || '',
+      item.enabled ? 'Activa' : 'Pausada',
+      item.duration_seconds ?? 15,
+      modeHours,
+      item.all_day ? '' : (isPerDay ? perDaySummary : (item.start_time || '')),
+      item.all_day ? '' : (isPerDay ? '' : (item.end_time || '')),
+      modeDays,
+      item.days_mode === 'weekdays' ? formatWeekdaysForExport(item.active_days) : (item.days_mode === 'all' ? 'Todos' : ''),
+      item.days_mode === 'dates' ? (item.start_date || '') : '',
+      item.days_mode === 'dates' ? (item.end_date || '') : '',
+      item.image_url || ''
+    ].map(escapeCsvCell).join(';')
+  }
+
+  const lines: string[] = [
+    `Rotación Global;${config.value.enabled ? 'Activa' : 'Pausada'};Exportado;${new Date().toLocaleString('es-ES')}`,
+    '',
+    headers.map(escapeCsvCell).join(';'),
+    formatRow('IFRAME', scheduleConfig.value),
+    ...imageItems.value.map((img, idx) => formatRow(`#${idx + 1}`, img))
+  ]
+
+  // UTF-8 BOM para que Excel respete acentos y eñes
+  const csvContent = '\uFEFF' + lines.join('\r\n')
+  triggerDownload(csvContent, `plan-rotacion-imagenes_${getExportDateStamp()}.csv`, 'text/csv;charset=utf-8;')
+  showSuccessToast('📊 Plan de rotación exportado en Excel (CSV)')
+}
+
+const escapeHtml = (val: unknown): string => {
+  return String(val ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+}
+
+const resolveAbsoluteImageUrl = (url?: string): string => {
+  if (!url) return ''
+  if (/^https?:\/\//i.test(url)) return url
+  return `${window.location.origin}${url.startsWith('/') ? '' : '/'}${url}`
+}
+
+// Exportar informe visual en PDF con miniaturas, programación de rotación y Plan de Pantallas VNNOX
+const exportPlanPDF = async () => {
+  const printWindow = window.open('', '_blank', 'width=1024,height=768')
+  if (!printWindow) {
+    showErrorToast('El navegador bloqueó la ventana emergente. Permite pop-ups para exportar el PDF.')
+    return
+  }
+
+  // Cargar en paralelo el Plan de Pantallas VNNOX (próximos 14 días) para incluirlo en el PDF
+  let vnnoxDays: any[] = []
+  let vnnoxPlan: any = null
+  let vnnoxPlayersMap: Record<string, string> = {}
+  try {
+    const token = authStore.tokens?.accessToken
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+    if (token) headers['Authorization'] = `Bearer ${token}`
+
+    const [previewResp, playersResp] = await Promise.all([
+      fetch(`${getApiBaseUrl()}/api/admin/vnnox/schedule-preview`, { headers }),
+      fetch(`${getApiBaseUrl()}/api/admin/vnnox/players`, { headers })
+    ])
+    if (previewResp.ok) {
+      const pData = await previewResp.json()
+      vnnoxDays = pData.days || []
+      vnnoxPlan = pData.plan || null
+    }
+    if (playersResp.ok) {
+      const plData = await playersResp.json()
+      for (const pl of plData.players || []) {
+        vnnoxPlayersMap[pl.player_id] = pl.name
+      }
+    }
+  } catch (err) {
+    console.warn('[SlidesScheduleControl] No se pudo adjuntar Plan VNNOX al PDF:', err)
+  }
+
+  const nowStr = new Date().toLocaleString('es-ES', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit'
+  })
+  const docTitle = `Plan_Rotacion_Imagenes_${getExportDateStamp()}`
+
+  const renderDaysBadges = (item: RotationItem): string => {
+    if (item.days_mode === 'dates') {
+      const from = item.start_date || '—'
+      const to = item.end_date || '—'
+      return `<span class="meta-pill pill-blue">📅 Fechas: ${escapeHtml(from)} ➔ ${escapeHtml(to)}</span>`
+    }
+    if (item.days_mode === 'weekdays') {
+      const chips = WEEKDAYS.map(d => {
+        const active = isDayActive(item, d.value)
+        return `<span class="day-chip ${active ? 'day-on' : 'day-off'}">${d.label}</span>`
+      }).join('')
+      return `<div class="days-row">${chips}</div>`
+    }
+    return `<span class="meta-pill pill-green">📅 Todos los días</span>`
+  }
+
+  const renderHoursInfo = (item: RotationItem): string => {
+    if (item.all_day) {
+      return `<span class="meta-pill pill-green">⏰ Todo el día</span>`
+    }
+    if (item.per_day_hours && item.day_schedules) {
+      const targetDays = item.days_mode === 'weekdays'
+        ? WEEKDAYS.filter(d => isDayActive(item, d.value))
+        : WEEKDAYS
+      const itemsHtml = targetDays
+        .map(d => {
+          const ds = item.day_schedules?.[String(d.value)]
+          return `<span class="meta-pill pill-amber" style="margin:1px 3px 1px 0;"><strong>${d.label}:</strong> ${escapeHtml(ds?.start_time || '--:--')}–${escapeHtml(ds?.end_time || '--:--')}</span>`
+        })
+        .join('')
+      return `<div style="display:flex;flex-wrap:wrap;gap:2px;">${itemsHtml}</div>`
+    }
+    return `<span class="meta-pill pill-amber">⏰ ${escapeHtml(item.start_time || '--:--')} ➔ ${escapeHtml(item.end_time || '--:--')}</span>`
+  }
+
+  const renderCard = (item: RotationItem, labelOrder: string): string => {
+    const isSchedule = item.type === 'schedule'
+    const visualHtml = isSchedule
+      ? `<div class="thumb-schedule"><div class="thumb-icon">🕒</div><div class="thumb-tag">IFRAME VIVO</div></div>`
+      : `<img class="thumb-img" src="${escapeHtml(resolveAbsoluteImageUrl(item.image_url))}" alt="${escapeHtml(item.title)}" />`
+
+    return `
+      <div class="slide-card ${isSchedule ? 'card-schedule' : 'card-image'} ${!item.enabled ? 'card-paused' : ''}">
+        <div class="card-order">${escapeHtml(labelOrder)}</div>
+        <div class="card-thumb">${visualHtml}</div>
+        <div class="card-body">
+          <div class="card-top">
+            <div class="card-title-group">
+              <span class="type-badge ${isSchedule ? 'tb-schedule' : 'tb-image'}">${isSchedule ? 'Horario Iframe' : 'Imagen'}</span>
+              <span class="card-title">${escapeHtml(item.title || 'Sin título')}</span>
+            </div>
+            <span class="status-badge ${item.enabled ? 'sb-on' : 'sb-off'}">${item.enabled ? '✔ Activa' : '⏸ Pausada'}</span>
+          </div>
+          <div class="card-details">
+            <div class="detail-col">
+              <div class="detail-label">Tiempo Pantalla</div>
+              <div class="detail-val">⏱️ <strong>${item.duration_seconds ?? 15} segundos</strong></div>
+            </div>
+            <div class="detail-col">
+              <div class="detail-label">Horario de Emisión</div>
+              <div class="detail-val">${renderHoursInfo(item)}</div>
+            </div>
+            <div class="detail-col detail-days">
+              <div class="detail-label">Días de Emisión</div>
+              <div class="detail-val">${renderDaysBadges(item)}</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    `
+  }
+
+  const sequenceHtml = activeSequence.value
+    .map(
+      (s, i) => `
+      <span class="seq-node ${s.type === 'schedule' ? 'seq-sched' : 'seq-img'}">
+        ${s.type === 'schedule' ? '🕒' : '🖼️'} ${escapeHtml(s.title)} (${s.duration_seconds}s)
+      </span>${i < activeSequence.value.length - 1 ? '<span class="seq-arrow">➔</span>' : ''}
+    `
+    )
+    .join('')
+
+  const formatIsoShort = (iso: string) => {
+    if (!iso) return ''
+    const [y, m, d] = iso.split('-')
+    return `${d}/${m}/${y}`
+  }
+
+  let vnnoxSectionHtml = ''
+  if (vnnoxDays.length > 0) {
+    const selectedIds: string[] = Array.isArray(vnnoxPlan?.player_ids) ? vnnoxPlan.player_ids : []
+    const screenNames = selectedIds.map(id => vnnoxPlayersMap[id] || id)
+    const screensHtml = screenNames.length > 0
+      ? screenNames.map(n => `<span class="meta-pill pill-blue">📺 ${escapeHtml(n)}</span>`).join(' ')
+      : '<span class="meta-pill pill-off">Sin pantallas seleccionadas</span>'
+
+    const rowsHtml = vnnoxDays
+      .map(d => {
+        const showsCol = d.has_shows
+          ? `<strong>${d.events_count} pases</strong> · 1º ${escapeHtml(d.first_show_time)} ➔ Últ. fin ${escapeHtml(d.last_show_end_time)}`
+          : `<span style="color:#94a3b8;font-style:italic;">Sin espectáculos (Parque cerrado)</span>`
+        const openCol = d.active
+          ? `<span class="meta-pill pill-green">🟢 ${escapeHtml(d.open_time)}</span>`
+          : `<span style="color:#94a3b8;">—</span>`
+        const closeCol = d.active
+          ? `<span class="meta-pill pill-amber">🌙 ${escapeHtml(d.close_time)}</span>`
+          : `<span class="meta-pill pill-off">🌙 Suspendido (${escapeHtml(vnnoxPlan?.closed_day_suspend_time || '00:05')})</span>`
+        const originCol = d.is_manual
+          ? `<span class="meta-pill pill-amber">Manual</span>`
+          : d.has_shows
+          ? `<span class="meta-pill pill-green">Auto</span>`
+          : `<span class="meta-pill pill-off">Cerrado</span>`
+
+        return `
+          <tr class="${!d.active ? 'vnnox-row-closed' : ''}">
+            <td><strong>${escapeHtml(d.weekday_name)}</strong> ${formatIsoShort(d.date)}</td>
+            <td>${showsCol}</td>
+            <td>${openCol}</td>
+            <td>${closeCol}</td>
+            <td>${originCol}</td>
+          </tr>
+        `
+      })
+      .join('')
+
+    vnnoxSectionHtml = `
+      <div class="vnnox-section">
+        <div class="section-heading">📅 Plan de Encendido y Suspensión de Pantallas (VNNOX)</div>
+        <div class="vnnox-meta-box">
+          <div style="margin-bottom:5px;"><strong>Pantallas incluidas:</strong> ${screensHtml}</div>
+          <div style="font-size:10px;color:#475569;">
+            Renovación automática diaria: <strong>${vnnoxPlan?.auto_sync_enabled !== false ? `Activa (${escapeHtml(vnnoxPlan?.auto_sync_time || '00:05')})` : 'Pausada'}</strong>
+          </div>
+        </div>
+        <table class="vnnox-table">
+          <thead>
+            <tr>
+              <th>Fecha</th>
+              <th>Espectáculos del día</th>
+              <th>Encendido</th>
+              <th>Suspensión</th>
+              <th>Modo</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${rowsHtml}
+          </tbody>
+        </table>
+      </div>
+    `
+  }
+
+  const html = `<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <title>${docTitle}</title>
+  <style>
+    @page { size: A4 portrait; margin: 12mm; }
+    * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+      color: #0f172a;
+      background: #ffffff;
+      font-size: 12px;
+    }
+    .report-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      border-bottom: 2px solid #1e3a8a;
+      padding-bottom: 10px;
+      margin-bottom: 14px;
+    }
+    .brand-title { font-size: 18px; font-weight: 800; color: #0f172a; margin: 0; }
+    .brand-sub { font-size: 11px; color: #475569; margin: 3px 0 0; }
+    .header-meta { text-align: right; font-size: 11px; color: #334155; }
+    .global-pill {
+      display: inline-block;
+      margin-top: 4px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-weight: 800;
+      font-size: 10px;
+    }
+    .gp-on { background: #dcfce7; color: #166534; border: 1px solid #86efac; }
+    .gp-off { background: #f1f5f9; color: #475569; border: 1px solid #cbd5e1; }
+
+    .sequence-box {
+      background: #f8fafc;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      padding: 9px 12px;
+      margin-bottom: 14px;
+      break-inside: avoid;
+    }
+    .seq-title { font-size: 11px; font-weight: 800; color: #334155; text-transform: uppercase; margin-bottom: 6px; }
+    .seq-flow { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+    .seq-node { padding: 3px 7px; border-radius: 6px; font-size: 10px; font-weight: 700; }
+    .seq-sched { background: #e0f2fe; color: #0369a1; border: 1px solid #bae6fd; }
+    .seq-img { background: #fef3c7; color: #b45309; border: 1px solid #fde68a; }
+    .seq-arrow { color: #94a3b8; font-weight: 800; font-size: 10px; }
+
+    .section-heading {
+      font-size: 12px;
+      font-weight: 800;
+      color: #1e293b;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      margin: 12px 0 8px;
+    }
+
+    .slide-card {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      padding: 10px;
+      margin-bottom: 9px;
+      background: #ffffff;
+      break-inside: avoid;
+    }
+    .card-schedule { border-left: 5px solid #0284c7; }
+    .card-image { border-left: 5px solid #d97706; }
+    .card-paused { opacity: 0.6; background: #f8fafc; }
+
+    .card-order {
+      width: 38px;
+      text-align: center;
+      font-weight: 800;
+      font-size: 12px;
+      color: #334155;
+      flex-shrink: 0;
+    }
+    .card-thumb {
+      width: 150px;
+      height: 75px;
+      border-radius: 6px;
+      overflow: hidden;
+      border: 1px solid #cbd5e1;
+      background: #0f172a;
+      flex-shrink: 0;
+    }
+    .thumb-img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .thumb-schedule {
+      width: 100%; height: 100%;
+      background: linear-gradient(135deg, #0369a1, #0f172a);
+      color: white;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+    }
+    .thumb-icon { font-size: 20px; }
+    .thumb-tag { font-size: 9px; font-weight: 800; background: rgba(255,255,255,0.2); padding: 2px 6px; border-radius: 4px; }
+
+    .card-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 7px; }
+    .card-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .card-title-group { display: flex; align-items: center; gap: 6px; min-width: 0; }
+    .type-badge { font-size: 9px; font-weight: 800; text-transform: uppercase; padding: 2px 6px; border-radius: 4px; white-space: nowrap; }
+    .tb-schedule { background: #e0f2fe; color: #0369a1; }
+    .tb-image { background: #fef3c7; color: #b45309; }
+    .card-title { font-size: 13px; font-weight: 800; color: #0f172a; word-break: break-word; }
+
+    .status-badge { font-size: 10px; font-weight: 800; padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
+    .sb-on { background: #dcfce7; color: #166534; }
+    .sb-off { background: #f1f5f9; color: #64748b; }
+
+    .card-details {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 6px;
+      padding: 6px 8px;
+    }
+    .detail-col { flex: 1 1 120px; }
+    .detail-days { flex: 1.5 1 200px; }
+    .detail-label { font-size: 9px; font-weight: 800; text-transform: uppercase; color: #64748b; margin-bottom: 3px; }
+    .detail-val { font-size: 11px; color: #0f172a; }
+
+    .meta-pill { display: inline-block; padding: 2px 7px; border-radius: 4px; font-weight: 700; font-size: 10px; }
+    .pill-green { background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0; }
+    .pill-amber { background: #fffbeb; color: #b45309; border: 1px solid #fde68a; }
+    .pill-blue { background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; }
+    .pill-off { background: #f1f5f9; color: #64748b; border: 1px solid #cbd5e1; }
+
+    .vnnox-section { margin-top: 16px; page-break-before: auto; }
+    .vnnox-meta-box {
+      background: #f8fafc;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      padding: 8px 10px;
+      margin-bottom: 8px;
+      font-size: 11px;
+      break-inside: avoid;
+    }
+    .vnnox-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 10.5px;
+      border: 1px solid #cbd5e1;
+    }
+    .vnnox-table th {
+      background: #f1f5f9;
+      color: #334155;
+      font-size: 9.5px;
+      font-weight: 800;
+      text-transform: uppercase;
+      text-align: left;
+      padding: 6px 8px;
+      border-bottom: 1px solid #cbd5e1;
+    }
+    .vnnox-table td {
+      padding: 5px 8px;
+      border-bottom: 1px solid #e2e8f0;
+      vertical-align: middle;
+    }
+    .vnnox-table tr { break-inside: avoid; }
+    .vnnox-row-closed { background: #f8fafc; }
+
+    .days-row { display: flex; flex-wrap: wrap; gap: 3px; }
+    .day-chip { font-size: 9px; font-weight: 800; padding: 2px 5px; border-radius: 4px; border: 1px solid #cbd5e1; }
+    .day-on { background: #2563eb; color: #ffffff; border-color: #2563eb; }
+    .day-off { background: #ffffff; color: #94a3b8; }
+
+    .report-footer {
+      margin-top: 14px;
+      padding-top: 8px;
+      border-top: 1px solid #e2e8f0;
+      font-size: 10px;
+      color: #64748b;
+      display: flex;
+      justify-content: space-between;
+    }
+  </style>
+</head>
+<body>
+  <div class="report-header">
+    <div>
+      <h1 class="brand-title">Plan de Rotación de Pantallas e Imágenes</h1>
+      <p class="brand-sub">Puy du Fou España · ShowsTrack LED</p>
+    </div>
+    <div class="header-meta">
+      <div>Exportado: <strong>${escapeHtml(nowStr)}</strong></div>
+      <div>Imágenes programadas: <strong>${imageItems.value.length}</strong> (${enabledImagesCount.value} activas)</div>
+      <span class="global-pill ${config.value.enabled ? 'gp-on' : 'gp-off'}">
+        ${config.value.enabled ? '🟢 ROTACIÓN ACTIVA' : '⏸️ ROTACIÓN PAUSADA'}
+      </span>
+    </div>
+  </div>
+
+  <div class="sequence-box">
+    <div class="seq-title">🔄 Secuencia de Emisión Resultante</div>
+    <div class="seq-flow">${sequenceHtml || '<span>Sin elementos activos</span>'}</div>
+  </div>
+
+  <div class="section-heading">Horario de Espectáculos (Iframe en Vivo)</div>
+  ${renderCard(scheduleConfig.value, 'IFRAME')}
+
+  <div class="section-heading">Imágenes Programadas (${imageItems.value.length})</div>
+  ${imageItems.value.length > 0 ? imageItems.value.map((img, i) => renderCard(img, `#${i + 1}`)).join('') : '<p style="color:#64748b;">No hay imágenes programadas.</p>'}
+
+  ${vnnoxSectionHtml}
+
+  <div class="report-footer">
+    <span>ShowsTrack Admin · Puy du Fou España</span>
+    <span>Pantalla Pública: http://172.26.131.240:8081/</span>
+  </div>
+
+  <script>
+    window.onload = function() {
+      const imgs = Array.from(document.images);
+      Promise.all(imgs.map(img => img.complete ? Promise.resolve() : new Promise(res => { img.onload = res; img.onerror = res; })))
+        .then(() => setTimeout(() => window.print(), 250));
+    };
+  <\/script>
+</body>
+</html>`
+
+  printWindow.document.open()
+  printWindow.document.write(html)
+  printWindow.document.close()
+  showSuccessToast('📑 Vista PDF lista — elige "Guardar como PDF" en el diálogo')
+}
+
 const applyLoadedConfig = (raw: any) => {
   config.value.enabled = raw?.enabled !== false
   config.value.rotation_days_mode = 'always'
@@ -847,6 +1529,8 @@ const applyLoadedConfig = (raw: any) => {
   // Priorizar el primer schedule de items si existe; si no (ej. modo solo imágenes), usar schedule_slide
   const schedSource = firstSchedule || rawScheduleSlide
   if (schedSource) {
+    const startT = schedSource.start_time || '08:00'
+    const endT = schedSource.end_time || '20:00'
     scheduleConfig.value = {
       id: 'schedule_master',
       type: 'schedule',
@@ -854,8 +1538,10 @@ const applyLoadedConfig = (raw: any) => {
       duration_seconds: schedSource.duration_seconds || 30,
       enabled: firstSchedule ? firstSchedule.enabled !== false : rawScheduleSlide?.enabled !== false,
       all_day: schedSource.all_day !== false,
-      start_time: schedSource.start_time || '08:00',
-      end_time: schedSource.end_time || '20:00',
+      per_day_hours: Boolean(schedSource.per_day_hours),
+      day_schedules: createDefaultDaySchedules(startT, endT, schedSource.day_schedules),
+      start_time: startT,
+      end_time: endT,
       days_mode: schedSource.days_mode || 'all',
       active_days: Array.isArray(schedSource.active_days) ? schedSource.active_days : [1, 2, 3, 4, 5, 6, 0],
       start_date: schedSource.start_date || '',
@@ -947,6 +1633,8 @@ const saveConfiguration = async () => {
         duration_seconds: sched.duration_seconds,
         enabled: sched.enabled,
         all_day: sched.all_day,
+        per_day_hours: Boolean(sched.per_day_hours),
+        day_schedules: sched.day_schedules,
         start_time: sched.start_time,
         end_time: sched.end_time,
         days_mode: sched.days_mode,
@@ -1635,6 +2323,34 @@ onMounted(() => {
   font-weight: 800;
 }
 
+/* Horario distinto por día (Iframe) */
+.per-day-hours-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  margin-top: 0.25rem;
+}
+
+.per-day-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.per-day-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2.4rem;
+  padding: 0.2rem 0.45rem;
+  border-radius: 0.375rem;
+  background: #e0f2fe;
+  color: #0369a1;
+  font-size: 0.75rem;
+  font-weight: 800;
+}
+
 /* Weekdays buttons strip */
 .weekdays-strip {
   display: flex;
@@ -1802,6 +2518,26 @@ onMounted(() => {
   font-size: 2rem;
   display: block;
   margin-bottom: 0.5rem;
+}
+
+.btn-export-pdf {
+  background: #fef2f2;
+  color: #b91c1c;
+  border-color: #fecaca;
+}
+
+.btn-export-pdf:hover {
+  background: #fee2e2;
+}
+
+.btn-export-csv {
+  background: #ecfdf5;
+  color: #047857;
+  border-color: #a7f3d0;
+}
+
+.btn-export-csv:hover {
+  background: #d1fae5;
 }
 
 /* Etiqueta de sección */

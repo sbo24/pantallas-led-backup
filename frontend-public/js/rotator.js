@@ -125,13 +125,27 @@ class DisplayRotator {
 
         // 2. Verificación de horario durante el día
         if (slide.all_day) return true;
-        if (!slide.start_time || !slide.end_time) return true;
+
+        let effectiveStart = slide.start_time;
+        let effectiveEnd = slide.end_time;
+
+        // Soporte para horario distinto por día de la semana (ej. Iframe con horas por día)
+        if (slide.per_day_hours && slide.day_schedules && typeof slide.day_schedules === 'object') {
+            const todayKey = String(now.getDay());
+            const daySched = slide.day_schedules[todayKey];
+            if (daySched && daySched.start_time && daySched.end_time) {
+                effectiveStart = daySched.start_time;
+                effectiveEnd = daySched.end_time;
+            }
+        }
+
+        if (!effectiveStart || !effectiveEnd) return true;
 
         const currentHours = String(now.getHours()).padStart(2, '0');
         const currentMinutes = String(now.getMinutes()).padStart(2, '0');
         const currentTimeStr = `${currentHours}:${currentMinutes}`;
 
-        return currentTimeStr >= slide.start_time && currentTimeStr <= slide.end_time;
+        return currentTimeStr >= effectiveStart && currentTimeStr <= effectiveEnd;
     }
 
     isRotationActiveNow() {

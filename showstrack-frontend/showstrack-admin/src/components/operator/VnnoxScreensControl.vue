@@ -67,9 +67,19 @@
             type="button"
             class="btn-power btn-close"
             :disabled="selectedIds.length === 0 || isSending"
+            title="Apaga ahora; volverá a encenderse sola en el siguiente horario programado"
             @click="requestAction(selectedIds, 'CLOSE')"
           >
             🌙 Suspender ({{ selectedIds.length }})
+          </button>
+          <button
+            type="button"
+            class="btn-power btn-perm-close"
+            :disabled="selectedIds.length === 0 || isSending"
+            title="Apaga ahora y desactiva su encendido automático hasta que vuelvas a enviarle el plan"
+            @click="requestAction(selectedIds, 'PERMANENT_CLOSE')"
+          >
+            ⛔ Apagar Permanente ({{ selectedIds.length }})
           </button>
         </div>
       </div>
@@ -125,7 +135,10 @@
 
         <div class="card-bottom">
           <div class="last-info">
-            <span v-if="lastCommands[player.player_id]" class="last-cmd-tag" :class="lastCommands[player.player_id].status === 'OPEN' ? 'cmd-open' : 'cmd-close'">
+            <span v-if="player.permanently_suspended" class="last-cmd-tag cmd-perm">
+              ⛔ Apagado Permanente (sin plan auto)
+            </span>
+            <span v-else-if="lastCommands[player.player_id]" class="last-cmd-tag" :class="lastCommands[player.player_id].status === 'OPEN' ? 'cmd-open' : 'cmd-close'">
               {{ lastCommands[player.player_id].status === 'OPEN' ? '🟢 Normal' : '🌙 Suspendido' }}
               ({{ lastCommands[player.player_id].time }})
             </span>
@@ -148,10 +161,19 @@
               type="button"
               class="btn-sm btn-close-outline"
               :disabled="!player.online || isSending"
-              :title="player.online ? 'Suspender pantalla (Apagado LED)' : 'Pantalla desconectada'"
+              :title="player.online ? 'Suspender temporalmente (se encenderá sola en el siguiente horario programado)' : 'Pantalla desconectada'"
               @click="requestAction([player.player_id], 'CLOSE')"
             >
               🌙 Suspender
+            </button>
+            <button
+              type="button"
+              class="btn-sm btn-perm-outline"
+              :disabled="!player.online || isSending"
+              :title="player.online ? 'Apagar permanentemente (borra el horario de encendido automático hasta volver a enviar el plan)' : 'Pantalla desconectada'"
+              @click="requestAction([player.player_id], 'PERMANENT_CLOSE')"
+            >
+              ⛔ Permanente
             </button>
           </div>
         </div>
@@ -165,17 +187,38 @@
     <!-- Modal de confirmación de seguridad -->
     <div v-if="confirmModal.open" class="modal-backdrop" @click="cancelConfirm">
       <div class="modal-card" @click.stop>
-        <div class="modal-header" :class="confirmModal.status === 'CLOSE' ? 'header-warn' : 'header-ok'">
+        <div
+          class="modal-header"
+          :class="
+            confirmModal.status === 'PERMANENT_CLOSE'
+              ? 'header-perm'
+              : confirmModal.status === 'CLOSE'
+              ? 'header-warn'
+              : 'header-ok'
+          "
+        >
           <h4>
-            {{ confirmModal.status === 'CLOSE' ? '🌙 Confirmar Suspensión de Pantallas' : '🟢 Confirmar Encendido de Pantallas' }}
+            <template v-if="confirmModal.status === 'PERMANENT_CLOSE'">
+              ⛔ Confirmar Apagado Permanente
+            </template>
+            <template v-else-if="confirmModal.status === 'CLOSE'">
+              🌙 Confirmar Suspensión Temporal
+            </template>
+            <template v-else>
+              🟢 Confirmar Encendido de Pantallas
+            </template>
           </h4>
           <button type="button" class="btn-close-modal" @click="cancelConfirm">✕</button>
         </div>
 
         <div class="modal-body">
           <p class="modal-desc">
-            <template v-if="confirmModal.status === 'CLOSE'">
-              Se enviará el comando <strong>Suspendido (Apagado LED)</strong> en tiempo real a las siguientes
+            <template v-if="confirmModal.status === 'PERMANENT_CLOSE'">
+              Se <strong>apagarán permanentemente</strong> las siguientes
+              <strong>{{ confirmModal.names.length }}</strong> pantalla(s), eliminando sus horas de encendido automático en VNNOX y sacándolas del Plan de Pantallas:
+            </template>
+            <template v-else-if="confirmModal.status === 'CLOSE'">
+              Se enviará el comando <strong>Suspendido (Temporal)</strong> en tiempo real a las siguientes
               <strong>{{ confirmModal.names.length }}</strong> pantalla(s):
             </template>
             <template v-else>
@@ -189,7 +232,12 @@
           </ul>
 
           <p class="modal-note">
-            El comando en tiempo real sobrescribe temporalmente el estado programado en VNNOX hasta el siguiente horario programado.
+            <template v-if="confirmModal.status === 'PERMANENT_CLOSE'">
+              ⚠️ Estas pantallas NO volverán a encenderse solas al día siguiente. Para reactivarlas en automático deberás marcarlas de nuevo en <strong>Plan de Pantallas</strong> y pulsar Sincronizar.
+            </template>
+            <template v-else>
+              El comando en tiempo real sobrescribe temporalmente el estado hasta que llegue el siguiente horario programado en VNNOX.
+            </template>
           </p>
         </div>
 
@@ -200,11 +248,25 @@
           <button
             type="button"
             class="btn-confirm"
-            :class="confirmModal.status === 'CLOSE' ? 'btn-confirm-close' : 'btn-confirm-open'"
+            :class="
+              confirmModal.status === 'PERMANENT_CLOSE'
+                ? 'btn-confirm-perm'
+                : confirmModal.status === 'CLOSE'
+                ? 'btn-confirm-close'
+                : 'btn-confirm-open'
+            "
             @click="executeConfirmedAction"
             :disabled="isSending"
           >
-            {{ isSending ? '⏳ Enviando...' : (confirmModal.status === 'CLOSE' ? 'Sí, Suspender' : 'Sí, Encender') }}
+            {{
+              isSending
+                ? '⏳ Enviando...'
+                : confirmModal.status === 'PERMANENT_CLOSE'
+                ? 'Sí, Apagar Permanente'
+                : confirmModal.status === 'CLOSE'
+                ? 'Sí, Suspender Temporal'
+                : 'Sí, Encender'
+            }}
           </button>
         </div>
       </div>
@@ -231,7 +293,10 @@ interface VnnoxPlayer {
   version: string
   online: boolean
   last_online_time: string
+  permanently_suspended?: boolean
 }
+
+type ControlAction = 'OPEN' | 'CLOSE' | 'PERMANENT_CLOSE'
 
 const { showSuccessToast, showErrorToast } = useNotifications()
 const authStore = useAuthStore()
@@ -252,7 +317,7 @@ const confirmModal = ref<{
   open: boolean
   playerIds: string[]
   names: string[]
-  status: 'OPEN' | 'CLOSE'
+  status: ControlAction
 }>({
   open: false,
   playerIds: [],
@@ -320,7 +385,7 @@ const clearSelection = () => {
   selectedIds.value = []
 }
 
-const requestAction = (ids: string[], status: 'OPEN' | 'CLOSE') => {
+const requestAction = (ids: string[], status: ControlAction) => {
   if (!ids.length) return
   const names = ids.map(id => players.value.find(p => p.player_id === id)?.name || id)
   confirmModal.value = {
@@ -340,13 +405,19 @@ const executeConfirmedAction = async () => {
   const { playerIds, status } = confirmModal.value
   isSending.value = true
   try {
-    const response = await fetch(`${getApiBaseUrl()}/api/admin/vnnox/screen-status`, {
+    const isPermanent = status === 'PERMANENT_CLOSE'
+    const endpoint = isPermanent
+      ? `${getApiBaseUrl()}/api/admin/vnnox/screen-status-permanent`
+      : `${getApiBaseUrl()}/api/admin/vnnox/screen-status`
+
+    const bodyPayload = isPermanent
+      ? { player_ids: playerIds }
+      : { player_ids: playerIds, status }
+
+    const response = await fetch(endpoint, {
       method: 'POST',
       headers: getAuthHeaders(),
-      body: JSON.stringify({
-        player_ids: playerIds,
-        status
-      })
+      body: JSON.stringify(bodyPayload)
     })
 
     if (!response.ok) {
@@ -357,7 +428,12 @@ const executeConfirmedAction = async () => {
     const result = await response.json()
     const nowTime = new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })
     for (const id of playerIds) {
-      lastCommands.value[id] = { status, time: nowTime }
+      if (isPermanent) {
+        const target = players.value.find(p => p.player_id === id)
+        if (target) target.permanently_suspended = true
+      } else {
+        lastCommands.value[id] = { status, time: nowTime }
+      }
     }
 
     showSuccessToast(result.message || 'Comando enviado correctamente a VNNOX')
@@ -591,12 +667,21 @@ onMounted(() => {
 }
 
 .btn-close {
-  background: #dc2626;
+  background: #d97706;
   color: white;
 }
 
 .btn-close:hover:not(:disabled) {
-  background: #b91c1c;
+  background: #b45309;
+}
+
+.btn-perm-close {
+  background: #991b1b;
+  color: white;
+}
+
+.btn-perm-close:hover:not(:disabled) {
+  background: #7f1d1d;
 }
 
 /* Screens Grid */
@@ -730,13 +815,20 @@ onMounted(() => {
 }
 
 .cmd-close {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.cmd-perm {
   background: #fee2e2;
-  color: #991b1b;
+  color: #7f1d1d;
+  border: 1px solid #fca5a5;
 }
 
 .card-actions {
   display: flex;
-  gap: 0.45rem;
+  flex-wrap: wrap;
+  gap: 0.4rem;
 }
 
 .btn-sm {
@@ -766,15 +858,27 @@ onMounted(() => {
 }
 
 .btn-close-outline {
-  background: #fef2f2;
-  color: #b91c1c;
-  border: 1px solid #fca5a5;
+  background: #fffbeb;
+  color: #b45309;
+  border: 1px solid #fcd34d;
 }
 
 .btn-close-outline:hover:not(:disabled) {
-  background: #dc2626;
+  background: #d97706;
   color: white;
-  border-color: #dc2626;
+  border-color: #d97706;
+}
+
+.btn-perm-outline {
+  background: #fef2f2;
+  color: #991b1b;
+  border: 1px solid #fca5a5;
+}
+
+.btn-perm-outline:hover:not(:disabled) {
+  background: #991b1b;
+  color: white;
+  border-color: #991b1b;
 }
 
 .state-box {
@@ -833,7 +937,11 @@ onMounted(() => {
 }
 
 .header-warn {
-  background: #dc2626;
+  background: #d97706;
+}
+
+.header-perm {
+  background: #991b1b;
 }
 
 .header-ok {
@@ -916,7 +1024,11 @@ onMounted(() => {
 }
 
 .btn-confirm-close {
-  background: #dc2626;
+  background: #d97706;
+}
+
+.btn-confirm-perm {
+  background: #991b1b;
 }
 
 .btn-confirm-open {

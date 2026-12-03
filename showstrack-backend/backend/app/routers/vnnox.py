@@ -47,6 +47,7 @@ DEFAULT_SCHEDULE_PLAN: Dict[str, Any] = {
     "close_fixed_time": "22:00",
     "suspend_closed_days": True,
     "closed_day_suspend_time": "00:05",
+    "permanently_suspended_ids": [],
     "day_overrides": {},  # {"YYYY-MM-DD": {"active": bool, "open_time": "HH:MM", "close_time": "HH:MM"}}
     "last_applied_date": None,
     "last_applied_at": None,
@@ -220,6 +221,8 @@ async def _load_plan(db: AsyncSession) -> Dict[str, Any]:
         merged["day_overrides"] = {}
     if not isinstance(merged.get("player_ids"), list):
         merged["player_ids"] = []
+    if not isinstance(merged.get("permanently_suspended_ids"), list):
+        merged["permanently_suspended_ids"] = []
     return merged
 
 
@@ -250,6 +253,10 @@ class ScreenStatusRequest(BaseModel):
         ...,
         description="OPEN = Normal (encendida), CLOSE = Suspendido (apagada/blackout)",
     )
+
+
+class PermanentSuspendRequest(BaseModel):
+    player_ids: List[str] = Field(..., min_length=1, description="IDs de reproductores VNNOX a apagar permanentemente")
 
 
 class DayOverride(BaseModel):
@@ -291,11 +298,16 @@ class ApplyScheduleRequest(BaseModel):
 
 @router.get("/players")
 async def list_vnnox_players(
-    current_user: Annotated[dict, Depends(get_current_active_user)],
+    db: AsyncSession = Depends(get_db),
+    current_user: Annotated[dict, Depends(get_current_active_user)] = None,
 ):
     """Lista todas las pantallas registradas en VNNOX y su estado de conexión."""
     try:
         data = await VnnoxService.get_players()
+        plan = await _load_plan(db)
+        perm_set = set(plan.get("permanently_suspended_ids") or [])
+        for p in data.get("players", []):
+            p["permanently_suspended"] = p.get("player_id") in perm_set
         return {
             "success": True,
             "configured": True,
@@ -333,7 +345,7 @@ async def control_vnnox_screen_status(
             player_ids=request.player_ids,
             status=request.status,
         )
-        action_label = "encendidas (Normal)" if request.status == "OPEN" else "suspendidas (Apagadas)"
+        action_label = "encendidas (Normal)" if request.status == "OPEN" else "suspendidas temporalmente"
         return {
             "success": True,
             "message": f"Comando enviado: {len(request.player_ids)} pantalla(s) {action_label}",
@@ -349,6 +361,68 @@ async def control_vnnox_screen_status(
             status_code=exc.status_code,
             detail=str(exc),
         )
+
+
+@router.post("/screen-status-permanent")
+async def permanent_suspend_vnnox_screens(
+    request: PermanentSuspendRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: Annotated[dict, Depends(get_current_active_user)] = None,
+):
+    """
+    Apaga permanentemente una o varias pantallas:
+    1. Envía CLOSE inmediato en tiempo real.
+    2. Sobrescribe su Control Programado en VNNOX dejando solo CLOSE 00:05 todos los días (sin OPEN).
+    3. Las excluye del Plan de Pantallas automático hasta que el operador vuelva a enviarles el plan.
+    """
+    username = _extract_username(current_user)
+    logger.info(
+        "[VNNOX] Usuario '%s' solicitó APAGADO PERMANENTE para %d pantalla(s): %s",
+        username,
+        len(request.player_ids),
+        request.player_ids,
+    )
+
+    try:
+        rt_result = await VnnoxService.set_screen_status(
+            player_ids=request.player_ids,
+            status="CLOSE",
+        )
+        perm_schedule = [
+            {
+                "startDate": "2026-01-01",
+                "endDate": "2035-12-31",
+                "weekDays": [0, 1, 2, 3, 4, 5, 6],
+                "execTime": "00:05:00",
+                "status": "CLOSE",
+            }
+        ]
+        sched_result = await VnnoxService.set_scheduled_screen_status(
+            player_ids=request.player_ids,
+            schedules=perm_schedule,
+        )
+    except VnnoxConfigError as exc:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc))
+    except VnnoxApiError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=str(exc))
+
+    # Excluir estas pantallas del plan automático para que a las 00:05 no vuelvan a recibir OPEN
+    plan = await _load_plan(db)
+    target_set = set(request.player_ids)
+    plan["player_ids"] = [pid for pid in (plan.get("player_ids") or []) if pid not in target_set]
+    existing_perm = set(plan.get("permanently_suspended_ids") or [])
+    plan["permanently_suspended_ids"] = sorted(existing_perm | target_set)
+    await _save_plan(db, plan, username)
+
+    return {
+        "success": True,
+        "message": (
+            f"Apagado permanente aplicado a {len(request.player_ids)} pantalla(s). "
+            "No se encenderán solas hasta volver a incluirlas en Plan de Pantallas."
+        ),
+        "realtime_response": rt_result.get("vnnox_response"),
+        "scheduled_response": sched_result.get("vnnox_response"),
+    }
 
 
 @router.get("/schedule-plan")
@@ -371,6 +445,7 @@ async def save_vnnox_schedule_plan(
     username = _extract_username(current_user)
     existing = await _load_plan(db)
     new_data = request.model_dump()
+    new_data["permanently_suspended_ids"] = existing.get("permanently_suspended_ids", [])
     new_data["last_applied_date"] = existing.get("last_applied_date")
     new_data["last_applied_at"] = existing.get("last_applied_at")
     new_data["last_applied_by"] = existing.get("last_applied_by")
@@ -772,6 +847,11 @@ async def sync_weekly_plan_to_vnnox(
     fail_ids = vnnox_resp.get("fail", []) if isinstance(vnnox_resp, dict) else []
 
     plan_to_save = dict(plan)
+    # Al sincronizar el plan con estas pantallas, dejan de estar en apagado permanente
+    synced_set = set(player_ids)
+    plan_to_save["permanently_suspended_ids"] = [
+        pid for pid in (plan.get("permanently_suspended_ids") or []) if pid not in synced_set
+    ]
     plan_to_save["last_applied_date"] = start_str
     plan_to_save["last_applied_at"] = datetime.now(timezone.utc).isoformat()
     plan_to_save["last_applied_by"] = triggered_by

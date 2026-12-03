@@ -18,6 +18,15 @@
         </div>
         <button
           type="button"
+          class="btn-secondary btn-pdf"
+          :disabled="days.length === 0"
+          @click="exportSchedulePDF"
+          title="Exportar informe visual en PDF con el plan de encendido y suspensión de pantallas"
+        >
+          📑 Exportar PDF
+        </button>
+        <button
+          type="button"
           class="btn-secondary"
           :disabled="isSaving || isApplying"
           @click="savePlanOnly"
@@ -726,6 +735,163 @@ const openApplyModal = () => {
   showApplyModal.value = true
 }
 
+const escapeHtml = (val: unknown): string =>
+  String(val ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+
+const exportSchedulePDF = () => {
+  const printWindow = window.open('', '_blank', 'width=1024,height=768')
+  if (!printWindow) {
+    showErrorToast('El navegador bloqueó la ventana emergente. Permite pop-ups para exportar el PDF.')
+    return
+  }
+
+  const nowStr = new Date().toLocaleString('es-ES', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit'
+  })
+
+  const screensHtml = selectedPlayerNames.value.length > 0
+    ? selectedPlayerNames.value.map(n => `<span class="pill pill-blue">📺 ${escapeHtml(n)}</span>`).join(' ')
+    : '<span class="pill pill-gray">Sin pantallas seleccionadas</span>'
+
+  const groupedHtml = weeklyGroupedRules.value
+    .map(
+      r => `
+      <div class="rule-row">
+        <span class="pill ${r.status === 'OPEN' ? 'pill-green' : 'pill-red'}">${r.status === 'OPEN' ? '🟢 Normal (Encender)' : '🌙 Suspendido (Apagar)'}</span>
+        <strong>${escapeHtml(r.time)}</strong>
+        <span class="pill pill-blue">${escapeHtml(r.daysText)}</span>
+      </div>
+    `
+    )
+    .join('')
+
+  const rowsHtml = days.value
+    .map(d => {
+      const showsCol = d.has_shows
+        ? `<strong>${d.events_count} pases</strong> · 1º ${escapeHtml(d.first_show_time)} (${escapeHtml(d.first_show_name)}) ➔ Últ. fin ${escapeHtml(d.last_show_end_time)}`
+        : `<span style="color:#94a3b8;font-style:italic;">Sin espectáculos (Parque cerrado)</span>`
+      const openCol = d.active
+        ? `<span class="pill pill-green">🟢 ${escapeHtml(d.open_time)}</span>`
+        : `<span style="color:#94a3b8;">—</span>`
+      const closeCol = d.active
+        ? `<span class="pill pill-amber">🌙 ${escapeHtml(d.close_time)}</span>`
+        : `<span class="pill pill-gray">🌙 Suspendido (${escapeHtml(rules.value.closed_day_suspend_time)})</span>`
+      const originCol = d.is_manual
+        ? `<span class="pill pill-amber">Manual</span>`
+        : d.has_shows
+        ? `<span class="pill pill-green">Auto</span>`
+        : `<span class="pill pill-gray">Cerrado</span>`
+
+      return `
+        <tr class="${!d.active ? 'row-closed' : ''}">
+          <td><strong>${escapeHtml(d.weekday_name)}</strong> ${formatDateShort(d.date)}</td>
+          <td>${showsCol}</td>
+          <td>${openCol}</td>
+          <td>${closeCol}</td>
+          <td>${originCol}</td>
+        </tr>
+      `
+    })
+    .join('')
+
+  const html = `<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <title>Plan_Pantallas_VNNOX_${startDate.value}_a_${endDate.value}</title>
+  <style>
+    @page { size: A4 portrait; margin: 12mm; }
+    * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+    body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; color: #0f172a; font-size: 11.5px; }
+    .header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #1e3a8a; padding-bottom: 10px; margin-bottom: 14px; }
+    .title { margin: 0; font-size: 18px; font-weight: 800; }
+    .sub { margin: 3px 0 0; font-size: 11px; color: #475569; }
+    .meta { text-align: right; font-size: 11px; color: #334155; }
+    .box { background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px; padding: 9px 12px; margin-bottom: 12px; break-inside: avoid; }
+    .box-title { font-size: 11px; font-weight: 800; text-transform: uppercase; color: #334155; margin-bottom: 6px; }
+    .pill { display: inline-block; padding: 2px 7px; border-radius: 999px; font-weight: 700; font-size: 10px; margin: 2px 2px 2px 0; }
+    .pill-blue { background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; }
+    .pill-green { background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0; }
+    .pill-amber { background: #fffbeb; color: #b45309; border: 1px solid #fde68a; }
+    .pill-red { background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; }
+    .pill-gray { background: #f1f5f9; color: #64748b; border: 1px solid #cbd5e1; }
+    .rule-row { display: flex; justify-content: space-between; align-items: center; padding: 4px 0; border-bottom: 1px solid #e2e8f0; }
+    .rule-row:last-child { border-bottom: none; }
+    table { width: 100%; border-collapse: collapse; font-size: 10.5px; border: 1px solid #cbd5e1; }
+    th { background: #f1f5f9; color: #334155; font-size: 9.5px; font-weight: 800; text-transform: uppercase; text-align: left; padding: 6px 8px; border-bottom: 1px solid #cbd5e1; }
+    td { padding: 6px 8px; border-bottom: 1px solid #e2e8f0; vertical-align: middle; }
+    tr { break-inside: avoid; }
+    .row-closed { background: #f8fafc; }
+    .footer { margin-top: 14px; padding-top: 8px; border-top: 1px solid #e2e8f0; font-size: 10px; color: #64748b; display: flex; justify-content: space-between; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div>
+      <h1 class="title">Plan de Encendido y Suspensión de Pantallas</h1>
+      <p class="sub">Puy du Fou España · ShowsTrack + VNNOX</p>
+    </div>
+    <div class="meta">
+      <div>Rango: <strong>${formatDateShort(startDate.value)} – ${formatDateShort(endDate.value)}</strong></div>
+      <div>Exportado: <strong>${escapeHtml(nowStr)}</strong></div>
+      <div>Días activos: <strong>${activeDaysCount.value}</strong> · Cerrados: <strong>${closedDaysCount.value}</strong></div>
+    </div>
+  </div>
+
+  <div class="box">
+    <div class="box-title">📺 Pantallas incluidas (${selectedPlayerIds.value.length})</div>
+    <div>${screensHtml}</div>
+    <div style="margin-top:6px;font-size:10px;color:#475569;">
+      Renovación automática diaria: <strong>${rules.value.auto_sync_enabled ? `Activa (${escapeHtml(rules.value.auto_sync_time)})` : 'Pausada'}</strong>
+    </div>
+  </div>
+
+  <div class="box">
+    <div class="box-title">⚡ Reglas agrupadas de los próximos 7 días (VNNOX)</div>
+    ${groupedHtml || '<span style="color:#64748b;">Sin reglas</span>'}
+  </div>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Fecha</th>
+        <th>Espectáculos del día</th>
+        <th>Encendido</th>
+        <th>Suspensión</th>
+        <th>Modo</th>
+      </tr>
+    </thead>
+    <tbody>
+      ${rowsHtml}
+    </tbody>
+  </table>
+
+  <div class="footer">
+    <span>ShowsTrack Admin · Puy du Fou España</span>
+    <span>Control Programado VNNOX</span>
+  </div>
+
+  <script>
+    window.onload = function() { setTimeout(() => window.print(), 200); };
+  <\/script>
+</body>
+</html>`
+
+  printWindow.document.open()
+  printWindow.document.write(html)
+  printWindow.document.close()
+  showSuccessToast('📑 Vista PDF lista — elige "Guardar como PDF" en el diálogo')
+}
+
 const executeApplyToVnnox = async () => {
   isApplying.value = true
   try {
@@ -883,6 +1049,16 @@ onMounted(async () => {
 
 .btn-secondary:hover:not(:disabled) {
   background: #f8fafc;
+}
+
+.btn-pdf {
+  background: #fef2f2;
+  color: #b91c1c;
+  border-color: #fecaca;
+}
+
+.btn-pdf:hover:not(:disabled) {
+  background: #fee2e2;
 }
 
 /* Auto-sync banner */
