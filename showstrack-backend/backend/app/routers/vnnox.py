@@ -1,13 +1,27 @@
 """
-Router de administración para control de pantallas LED mediante VNNOX Open API.
+Router de administración para control de pantallas LED mediante VNNOX Open API
+y planificación automática de encendido/suspensión basada en espectáculos.
 """
+import asyncio
 import logging
-from typing import Annotated, List, Literal
+import re
+import time as time_mod
+from datetime import date, datetime, time, timedelta, timezone
+from typing import Annotated, Any, Dict, List, Literal, Optional, Tuple
+from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Depends, HTTPException, status
+import httpx
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
+from sqlalchemy import and_, select
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.sql import func
 
+from app.database.session import SessionLocal, get_db
 from app.dependencies import get_current_active_user
+from app.models.event import ScheduledEvent
+from app.models.settings import GlobalSettings
+from app.models.show import Show
 from app.services.vnnox_service import VnnoxApiError, VnnoxConfigError, VnnoxService
 
 logger = logging.getLogger(__name__)
@@ -18,6 +32,217 @@ router = APIRouter(
     dependencies=[Depends(get_current_active_user)],
 )
 
+SCHEDULE_PLAN_KEY = "vnnox_schedule_plan"
+
+DEFAULT_SCHEDULE_PLAN: Dict[str, Any] = {
+    "auto_sync_enabled": True,
+    "auto_sync_time": "00:05",
+    "player_ids": [],
+    "open_mode": "before_first_show",  # "before_first_show" | "fixed"
+    "open_before_minutes": 60,
+    "open_fixed_time": "09:00",
+    "min_open_time": "07:30",
+    "close_mode": "after_last_show",  # "after_last_show" | "fixed"
+    "close_after_minutes": 30,
+    "close_fixed_time": "22:00",
+    "suspend_closed_days": True,
+    "closed_day_suspend_time": "00:05",
+    "day_overrides": {},  # {"YYYY-MM-DD": {"active": bool, "open_time": "HH:MM", "close_time": "HH:MM"}}
+    "last_applied_date": None,
+    "last_applied_at": None,
+    "last_applied_by": None,
+    "last_applied_summary": None,
+}
+
+MADRID_TZ = ZoneInfo("Europe/Madrid")
+
+WEEKDAY_NAMES_ES = [
+    "Lunes",
+    "Martes",
+    "Miércoles",
+    "Jueves",
+    "Viernes",
+    "Sábado",
+    "Domingo",
+]
+
+PDF_API_BASE_URL = "https://api.mobile.puydufouespana.com/nagios"
+_PDF_CACHE_TTL_SECONDS = 300  # 5 minutos de caché en memoria por fecha
+_pdf_day_cache: Dict[str, Tuple[float, Dict[str, Any]]] = {}
+
+_EVENT_BLOCK_RE = re.compile(
+    r'array\(8\)\s*\{\s*\["Gh_date"\]=>.*?\["Gh_etat"\]=>.*?\}',
+    re.DOTALL,
+)
+_FIELD_NAME_RE = re.compile(r'\["Gh_evenement"\]=>\s*string\(\d+\)\s*"([^"]+)"')
+_FIELD_TYPE_RE = re.compile(r'\["Gh_type"\]=>\s*string\(\d+\)\s*"([^"]*)"')
+_FIELD_START_RE = re.compile(r'\["Gh_heuredebut"\]=>\s*string\(\d+\)\s*"(\d{4})"')
+_FIELD_END_RE = re.compile(r'\["Gh_heurefin"\]=>\s*string\(\d+\)\s*"([^"]*)"')
+_FIELD_DUR_RE = re.compile(r'\["Gh_duree"\]=>\s*string\(\d+\)\s*"([^"]*)"')
+
+
+def _parse_pdf_schedule_html(html_text: str) -> Dict[str, Any]:
+    """Extrae los espectáculos (Gh_type == 'Show') de la respuesta de la API de Puy du Fou."""
+    start_marker = "=> Check PuyDuFou DB Content for table V_GrilleHoraire"
+    end_marker = "=> Check Local DB Opening date"
+    start_pos = html_text.find(start_marker)
+    if start_pos == -1:
+        return {"shows": [], "park_open": None, "park_close": None}
+
+    end_pos = html_text.find(end_marker, start_pos)
+    relevant = html_text[start_pos : end_pos if end_pos != -1 else len(html_text)]
+    blocks = _EVENT_BLOCK_RE.findall(relevant)
+
+    shows: List[Dict[str, Any]] = []
+    park_open: Optional[str] = None
+    park_close: Optional[str] = None
+
+    for block in blocks:
+        m_name = _FIELD_NAME_RE.search(block)
+        m_type = _FIELD_TYPE_RE.search(block)
+        m_start = _FIELD_START_RE.search(block)
+        m_end = _FIELD_END_RE.search(block)
+        m_dur = _FIELD_DUR_RE.search(block)
+
+        if not m_name or not m_start:
+            continue
+
+        ev_name = m_name.group(1).strip()
+        ev_type = (m_type.group(1).strip() if m_type else "").lower()
+        raw_start = m_start.group(1)
+        start_hhmm = f"{raw_start[:2]}:{raw_start[2:]}"
+        start_mins = int(raw_start[:2]) * 60 + int(raw_start[2:])
+
+        if "apertura" in ev_type or ev_name.lower() == "apertura":
+            park_open = start_hhmm
+            continue
+        if "cierre" in ev_type or ev_name.lower() == "cierre":
+            park_close = start_hhmm
+            continue
+        if ev_type != "show":
+            continue
+
+        raw_end = (m_end.group(1).strip() if m_end else "")
+        try:
+            dur_mins = int(m_dur.group(1).strip()) if m_dur and m_dur.group(1).strip() else 30
+        except ValueError:
+            dur_mins = 30
+
+        if len(raw_end) == 4 and raw_end.isdigit():
+            end_mins = int(raw_end[:2]) * 60 + int(raw_end[2:])
+        else:
+            end_mins = start_mins + dur_mins
+
+        shows.append(
+            {
+                "show_name": ev_name,
+                "start_time": start_hhmm,
+                "start_mins": start_mins,
+                "end_mins": end_mins,
+                "duration_minutes": dur_mins,
+            }
+        )
+
+    shows.sort(key=lambda x: x["start_mins"])
+    return {"shows": shows, "park_open": park_open, "park_close": park_close}
+
+
+async def _fetch_pdf_day(
+    client: httpx.AsyncClient,
+    sem: asyncio.Semaphore,
+    day_str: str,
+) -> Tuple[str, Optional[Dict[str, Any]]]:
+    """Consulta un día concreto en la API de Puy du Fou con caché en memoria."""
+    now_ts = time_mod.time()
+    cached = _pdf_day_cache.get(day_str)
+    if cached and (now_ts - cached[0]) < _PDF_CACHE_TTL_SECONDS:
+        return day_str, cached[1]
+
+    url = f"{PDF_API_BASE_URL}?debug&date={day_str}"
+    headers = {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+    }
+    async with sem:
+        try:
+            resp = await client.get(url, headers=headers)
+            resp.raise_for_status()
+            parsed = _parse_pdf_schedule_html(resp.text)
+            _pdf_day_cache[day_str] = (now_ts, parsed)
+            return day_str, parsed
+        except Exception as exc:
+            logger.warning("No se pudo consultar la API de Puy du Fou para %s: %s", day_str, exc)
+            return day_str, None
+
+
+def _extract_username(current_user: Any) -> str:
+    return getattr(current_user, "username", None) or (
+        current_user.get("username") if isinstance(current_user, dict) else "operator"
+    )
+
+
+def _time_to_minutes(t: time) -> int:
+    return t.hour * 60 + t.minute
+
+
+def _str_to_minutes(s: str, fallback: int) -> int:
+    try:
+        parts = s.strip().split(":")
+        return max(0, min(23 * 60 + 59, int(parts[0]) * 60 + int(parts[1])))
+    except Exception:
+        return fallback
+
+
+def _minutes_to_hhmm(total_minutes: int) -> str:
+    clamped = max(0, min(23 * 60 + 55, total_minutes))
+    return f"{clamped // 60:02d}:{clamped % 60:02d}"
+
+
+def _ensure_hhmmss(time_str: str) -> str:
+    parts = time_str.strip().split(":")
+    if len(parts) == 2:
+        return f"{int(parts[0]):02d}:{int(parts[1]):02d}:00"
+    if len(parts) >= 3:
+        return f"{int(parts[0]):02d}:{int(parts[1]):02d}:{int(parts[2]):02d}"
+    raise ValueError(f"Formato de hora inválido: {time_str}")
+
+
+async def _load_plan(db: AsyncSession) -> Dict[str, Any]:
+    result = await db.execute(
+        select(GlobalSettings).where(GlobalSettings.key == SCHEDULE_PLAN_KEY)
+    )
+    setting = result.scalar_one_or_none()
+    if not setting or not isinstance(setting.value, dict):
+        return dict(DEFAULT_SCHEDULE_PLAN)
+    merged = dict(DEFAULT_SCHEDULE_PLAN)
+    merged.update(setting.value)
+    if not isinstance(merged.get("day_overrides"), dict):
+        merged["day_overrides"] = {}
+    if not isinstance(merged.get("player_ids"), list):
+        merged["player_ids"] = []
+    return merged
+
+
+async def _save_plan(db: AsyncSession, plan_data: Dict[str, Any], updated_by: str) -> Dict[str, Any]:
+    result = await db.execute(
+        select(GlobalSettings).where(GlobalSettings.key == SCHEDULE_PLAN_KEY)
+    )
+    setting = result.scalar_one_or_none()
+    if setting:
+        setting.value = plan_data
+        setting.updated_by = updated_by
+        setting.updated_at = func.now()
+    else:
+        setting = GlobalSettings(
+            key=SCHEDULE_PLAN_KEY,
+            value=plan_data,
+            description="Plan de encendido y suspensión automática de pantallas VNNOX basado en espectáculos",
+            updated_by=updated_by,
+        )
+        db.add(setting)
+    await db.commit()
+    return plan_data
+
 
 class ScreenStatusRequest(BaseModel):
     player_ids: List[str] = Field(..., min_length=1, description="IDs de reproductores VNNOX")
@@ -25,6 +250,49 @@ class ScreenStatusRequest(BaseModel):
         ...,
         description="OPEN = Normal (encendida), CLOSE = Suspendido (apagada/blackout)",
     )
+
+
+class DayOverride(BaseModel):
+    active: bool = True
+    open_time: Optional[str] = None
+    close_time: Optional[str] = None
+
+
+class SchedulePlanUpdate(BaseModel):
+    auto_sync_enabled: bool = True
+    auto_sync_time: str = "00:05"
+    player_ids: List[str] = Field(default_factory=list)
+    open_mode: Literal["before_first_show", "fixed"] = "before_first_show"
+    open_before_minutes: int = Field(default=60, ge=0, le=360)
+    open_fixed_time: str = "09:00"
+    min_open_time: str = "07:30"
+    close_mode: Literal["after_last_show", "fixed"] = "after_last_show"
+    close_after_minutes: int = Field(default=30, ge=0, le=360)
+    close_fixed_time: str = "22:00"
+    suspend_closed_days: bool = True
+    closed_day_suspend_time: str = "00:05"
+    day_overrides: Dict[str, DayOverride] = Field(default_factory=dict)
+
+
+class ApplyScheduleDay(BaseModel):
+    date: str
+    active: bool
+    open_time: Optional[str] = None
+    close_time: Optional[str] = None
+
+
+class ApplyScheduleRequest(BaseModel):
+    player_ids: List[str] = Field(..., min_length=1)
+    days: Optional[List[ApplyScheduleDay]] = None
+    suspend_closed_days: bool = True
+    closed_day_suspend_time: str = "00:05"
+    plan_config: Optional[SchedulePlanUpdate] = None
+
+
+class PublishWebProgramRequest(BaseModel):
+    player_ids: List[str] = Field(..., min_length=1)
+    url: str = Field(default="http://172.26.131.240:8081/", min_length=1)
+    program_name: str = Field(default="ShowsTrack_Solo_Web", min_length=1)
 
 
 @router.get("/players")
@@ -57,9 +325,7 @@ async def control_vnnox_screen_status(
     current_user: Annotated[dict, Depends(get_current_active_user)],
 ):
     """Envía comando en tiempo real Normal (OPEN) o Suspendido (CLOSE) a pantallas VNNOX."""
-    username = getattr(current_user, "username", None) or (
-        current_user.get("username") if isinstance(current_user, dict) else "operator"
-    )
+    username = _extract_username(current_user)
     logger.info(
         "[VNNOX] Usuario '%s' solicitó screen-status=%s para %d pantalla(s): %s",
         username,
@@ -89,3 +355,576 @@ async def control_vnnox_screen_status(
             status_code=exc.status_code,
             detail=str(exc),
         )
+
+
+@router.get("/schedule-plan")
+async def get_vnnox_schedule_plan(
+    db: AsyncSession = Depends(get_db),
+    current_user: Annotated[dict, Depends(get_current_active_user)] = None,
+):
+    """Obtiene la configuración guardada del plan de encendido/suspensión VNNOX."""
+    plan = await _load_plan(db)
+    return {"success": True, "plan": plan}
+
+
+@router.put("/schedule-plan")
+async def save_vnnox_schedule_plan(
+    request: SchedulePlanUpdate,
+    db: AsyncSession = Depends(get_db),
+    current_user: Annotated[dict, Depends(get_current_active_user)] = None,
+):
+    """Guarda las reglas del plan de pantallas y excepciones por día en ShowsTrack."""
+    username = _extract_username(current_user)
+    existing = await _load_plan(db)
+    new_data = request.model_dump()
+    new_data["last_applied_date"] = existing.get("last_applied_date")
+    new_data["last_applied_at"] = existing.get("last_applied_at")
+    new_data["last_applied_by"] = existing.get("last_applied_by")
+    new_data["last_applied_summary"] = existing.get("last_applied_summary")
+
+    saved = await _save_plan(db, new_data, username)
+    return {
+        "success": True,
+        "message": "Reglas del plan guardadas correctamente",
+        "plan": saved,
+    }
+
+
+@router.get("/schedule-preview")
+async def preview_vnnox_schedule(
+    start_date: Optional[date] = Query(default=None, description="Fecha inicio (YYYY-MM-DD)"),
+    end_date: Optional[date] = Query(default=None, description="Fecha fin (YYYY-MM-DD)"),
+    open_mode: Optional[Literal["before_first_show", "fixed"]] = Query(default=None),
+    open_before_minutes: Optional[int] = Query(default=None, ge=0, le=360),
+    open_fixed_time: Optional[str] = Query(default=None),
+    min_open_time: Optional[str] = Query(default=None),
+    close_mode: Optional[Literal["after_last_show", "fixed"]] = Query(default=None),
+    close_after_minutes: Optional[int] = Query(default=None, ge=0, le=360),
+    close_fixed_time: Optional[str] = Query(default=None),
+    db: AsyncSession = Depends(get_db),
+    current_user: Annotated[dict, Depends(get_current_active_user)] = None,
+):
+    """
+    Calcula día a día el horario de encendido y suspensión de pantallas en base a los
+    espectáculos programados en ShowsTrack para ese rango de fechas.
+    """
+    plan = await _load_plan(db)
+
+    # Permitir simular reglas antes de guardarlas
+    eff_open_mode = open_mode or plan["open_mode"]
+    eff_open_before = open_before_minutes if open_before_minutes is not None else plan["open_before_minutes"]
+    eff_open_fixed = open_fixed_time or plan["open_fixed_time"]
+    eff_min_open = min_open_time or plan["min_open_time"]
+    eff_close_mode = close_mode or plan["close_mode"]
+    eff_close_after = close_after_minutes if close_after_minutes is not None else plan["close_after_minutes"]
+    eff_close_fixed = close_fixed_time or plan["close_fixed_time"]
+    overrides: Dict[str, Any] = plan.get("day_overrides", {})
+
+    today = date.today()
+    s_date = start_date or today
+    e_date = end_date or (s_date + timedelta(days=13))
+
+    if e_date < s_date:
+        raise HTTPException(status_code=400, detail="La fecha fin no puede ser anterior a la fecha inicio.")
+    if (e_date - s_date).days > 61:
+        raise HTTPException(status_code=400, detail="El rango máximo de planificación es de 62 días.")
+
+    # Consultar días en paralelo directamente desde la API de Puy du Fou España
+    date_list: List[date] = []
+    c = s_date
+    while c <= e_date:
+        date_list.append(c)
+        c += timedelta(days=1)
+
+    sem = asyncio.Semaphore(8)
+    async with httpx.AsyncClient(timeout=12.0) as client:
+        fetched_pairs = await asyncio.gather(
+            *(_fetch_pdf_day(client, sem, d.isoformat()) for d in date_list)
+        )
+    api_by_date: Dict[str, Optional[Dict[str, Any]]] = dict(fetched_pairs)
+
+    # Fallback a BD local solo para fechas donde la API externa falló
+    failed_dates = [d for d in date_list if api_by_date.get(d.isoformat()) is None]
+    db_events_by_date: Dict[str, List[Dict[str, Any]]] = {}
+    if failed_dates:
+        stmt = (
+            select(
+                ScheduledEvent.event_date,
+                ScheduledEvent.start_time,
+                ScheduledEvent.end_time,
+                ScheduledEvent.duration_minutes,
+                Show.name.label("show_name"),
+            )
+            .join(Show, ScheduledEvent.show_id == Show.id)
+            .where(
+                and_(
+                    ScheduledEvent.event_date.in_(failed_dates),
+                    Show.is_visible == True,  # noqa: E712
+                )
+            )
+            .order_by(ScheduledEvent.event_date.asc(), ScheduledEvent.start_time.asc())
+        )
+        rows = (await db.execute(stmt)).all()
+        for row in rows:
+            s_mins = _time_to_minutes(row.start_time)
+            e_mins = _time_to_minutes(row.end_time) if row.end_time else s_mins + (row.duration_minutes or 30)
+            db_events_by_date.setdefault(row.event_date.isoformat(), []).append(
+                {
+                    "show_name": row.show_name,
+                    "start_time": row.start_time.strftime("%H:%M"),
+                    "start_mins": s_mins,
+                    "end_mins": e_mins,
+                    "duration_minutes": row.duration_minutes or 30,
+                }
+            )
+
+    min_open_mins = _str_to_minutes(eff_min_open, 7 * 60 + 30)
+    days_result: List[Dict[str, Any]] = []
+
+    for cursor in date_list:
+        day_str = cursor.isoformat()
+        api_day = api_by_date.get(day_str)
+        if api_day is not None:
+            day_events = api_day["shows"]
+            day_source = "puy_du_fou_api"
+        else:
+            day_events = db_events_by_date.get(day_str, [])
+            day_source = "local_db"
+
+        has_shows = len(day_events) > 0
+        unique_shows = sorted({e["show_name"] for e in day_events})
+
+        first_show_time: Optional[str] = None
+        first_show_name: Optional[str] = None
+        last_show_time: Optional[str] = None
+        last_show_end_time: Optional[str] = None
+        last_show_name: Optional[str] = None
+
+        auto_open: Optional[str] = None
+        auto_close: Optional[str] = None
+
+        if has_shows:
+            first_ev = day_events[0]
+            first_show_time = first_ev["start_time"]
+            first_show_name = first_ev["show_name"]
+
+            best_end_mins = -1
+            last_ev = day_events[-1]
+            for ev in day_events:
+                if ev["end_mins"] >= best_end_mins:
+                    best_end_mins = ev["end_mins"]
+                    last_ev = ev
+
+            last_show_time = last_ev["start_time"]
+            last_show_end_time = _minutes_to_hhmm(best_end_mins)
+            last_show_name = last_ev["show_name"]
+
+            if eff_open_mode == "before_first_show":
+                calc_open = first_ev["start_mins"] - eff_open_before
+                auto_open = _minutes_to_hhmm(max(min_open_mins, calc_open))
+            else:
+                auto_open = eff_open_fixed
+
+            if eff_close_mode == "after_last_show":
+                calc_close = best_end_mins + eff_close_after
+                auto_close = _minutes_to_hhmm(calc_close)
+            else:
+                auto_close = eff_close_fixed
+
+        ov = overrides.get(day_str)
+        is_manual = ov is not None
+        if is_manual:
+            active = bool(ov.get("active", has_shows))
+            open_time = ov.get("open_time") or auto_open or eff_open_fixed
+            close_time = ov.get("close_time") or auto_close or eff_close_fixed
+        else:
+            active = has_shows
+            open_time = auto_open or eff_open_fixed
+            close_time = auto_close or eff_close_fixed
+
+        days_result.append(
+            {
+                "date": day_str,
+                "weekday_index": cursor.weekday(),  # 0=Lun .. 6=Dom
+                "weekday_name": WEEKDAY_NAMES_ES[cursor.weekday()],
+                "is_today": cursor == today,
+                "source": day_source,
+                "has_shows": has_shows,
+                "events_count": len(day_events),
+                "shows_count": len(unique_shows),
+                "first_show_time": first_show_time,
+                "first_show_name": first_show_name,
+                "last_show_time": last_show_time,
+                "last_show_end_time": last_show_end_time,
+                "last_show_name": last_show_name,
+                "active": active,
+                "open_time": open_time,
+                "close_time": close_time,
+                "auto_open_time": auto_open,
+                "auto_close_time": auto_close,
+                "is_manual": is_manual,
+            }
+        )
+
+    return {
+        "success": True,
+        "source": "puy_du_fou_api",
+        "start_date": s_date.isoformat(),
+        "end_date": e_date.isoformat(),
+        "days": days_result,
+        "plan": plan,
+    }
+
+
+async def _compute_day_schedule(
+    db: AsyncSession,
+    target_date: date,
+    plan: Dict[str, Any],
+) -> Dict[str, Any]:
+    """Calcula las reglas (active, open_time, close_time) para un día concreto."""
+    day_str = target_date.isoformat()
+    sem = asyncio.Semaphore(2)
+    async with httpx.AsyncClient(timeout=12.0) as client:
+        _, api_day = await _fetch_pdf_day(client, sem, day_str)
+
+    if api_day is not None:
+        day_events = api_day["shows"]
+    else:
+        stmt = (
+            select(
+                ScheduledEvent.start_time,
+                ScheduledEvent.end_time,
+                ScheduledEvent.duration_minutes,
+                Show.name.label("show_name"),
+            )
+            .join(Show, ScheduledEvent.show_id == Show.id)
+            .where(
+                and_(
+                    ScheduledEvent.event_date == target_date,
+                    Show.is_visible == True,  # noqa: E712
+                )
+            )
+            .order_by(ScheduledEvent.start_time.asc())
+        )
+        rows = (await db.execute(stmt)).all()
+        day_events = []
+        for row in rows:
+            s_mins = _time_to_minutes(row.start_time)
+            e_mins = _time_to_minutes(row.end_time) if row.end_time else s_mins + (row.duration_minutes or 30)
+            day_events.append(
+                {
+                    "show_name": row.show_name,
+                    "start_time": row.start_time.strftime("%H:%M"),
+                    "start_mins": s_mins,
+                    "end_mins": e_mins,
+                }
+            )
+
+    has_shows = len(day_events) > 0
+    min_open_mins = _str_to_minutes(plan.get("min_open_time", "07:30"), 7 * 60 + 30)
+    auto_open = plan.get("open_fixed_time", "09:00")
+    auto_close = plan.get("close_fixed_time", "22:00")
+
+    if has_shows:
+        first_ev = day_events[0]
+        best_end_mins = max(ev["end_mins"] for ev in day_events)
+        if plan.get("open_mode", "before_first_show") == "before_first_show":
+            calc_open = first_ev["start_mins"] - int(plan.get("open_before_minutes", 60))
+            auto_open = _minutes_to_hhmm(max(min_open_mins, calc_open))
+        if plan.get("close_mode", "after_last_show") == "after_last_show":
+            calc_close = best_end_mins + int(plan.get("close_after_minutes", 30))
+            auto_close = _minutes_to_hhmm(calc_close)
+
+    ov = (plan.get("day_overrides") or {}).get(day_str)
+    if ov is not None:
+        return {
+            "date": day_str,
+            "active": bool(ov.get("active", has_shows)),
+            "open_time": ov.get("open_time") or auto_open,
+            "close_time": ov.get("close_time") or auto_close,
+        }
+
+    return {
+        "date": day_str,
+        "active": has_shows,
+        "open_time": auto_open,
+        "close_time": auto_close,
+    }
+
+
+VNNOX_WEEKDAY_LABELS = {
+    1: "Lun",
+    2: "Mar",
+    3: "Mié",
+    4: "Jue",
+    5: "Vie",
+    6: "Sáb",
+    0: "Dom",
+}
+
+
+def _build_grouped_weekly_schedules(
+    day_configs: List[Dict[str, Any]],
+    start_date_str: str,
+    end_date_str: str,
+    suspend_closed_days: bool,
+    closed_day_suspend_time: str,
+) -> List[Dict[str, Any]]:
+    """
+    Agrupa una ventana de hasta 7 días en reglas limpias de VNNOX usando weekDays
+    (0=Dom, 1=Lun, ..., 6=Sáb), evitando filas duplicadas.
+    """
+    grouped: Dict[Tuple[str, str], List[int]] = {}
+
+    for day_cfg in day_configs[:7]:
+        d_obj = date.fromisoformat(day_cfg["date"])
+        vnnox_wd = (d_obj.weekday() + 1) % 7  # Python 0=Lun..6=Dom -> VNNOX 0=Dom,1=Lun..6=Sáb
+
+        if day_cfg.get("active"):
+            open_t = _ensure_hhmmss(day_cfg.get("open_time") or "09:00")
+            close_t = _ensure_hhmmss(day_cfg.get("close_time") or "22:00")
+            grouped.setdefault(("OPEN", open_t), []).append(vnnox_wd)
+            grouped.setdefault(("CLOSE", close_t), []).append(vnnox_wd)
+        elif suspend_closed_days:
+            susp_t = _ensure_hhmmss(closed_day_suspend_time or "00:05")
+            grouped.setdefault(("CLOSE", susp_t), []).append(vnnox_wd)
+
+    # Ordenar: primero OPEN por hora, luego CLOSE por hora
+    sorted_keys = sorted(
+        grouped.keys(),
+        key=lambda k: (0 if k[0] == "OPEN" else 1, k[1]),
+    )
+
+    schedules: List[Dict[str, Any]] = []
+    for status_val, exec_time in sorted_keys:
+        # Ordenar días de la semana de Lun(1) a Dom(0) y eliminar duplicados
+        unique_wds = sorted(
+            set(grouped[(status_val, exec_time)]),
+            key=lambda w: 7 if w == 0 else w,
+        )
+        schedules.append(
+            {
+                "startDate": start_date_str,
+                "endDate": end_date_str,
+                "weekDays": unique_wds,
+                "execTime": exec_time,
+                "status": status_val,
+            }
+        )
+
+    return schedules
+
+
+async def sync_weekly_plan_to_vnnox(
+    db: AsyncSession,
+    triggered_by: str,
+    plan_override: Optional[Dict[str, Any]] = None,
+    days_override: Optional[List[Dict[str, Any]]] = None,
+) -> Dict[str, Any]:
+    """
+    Envía a VNNOX una ventana limpia de 7 días (próximos 7 días desde hoy)
+    agrupando reglas idénticas por weekDays para evitar filas duplicadas.
+    """
+    plan = plan_override if plan_override is not None else await _load_plan(db)
+    player_ids = plan.get("player_ids") or []
+    if not player_ids:
+        raise VnnoxApiError("No hay pantallas seleccionadas en el plan.", status_code=400)
+
+    today_madrid = datetime.now(MADRID_TZ).date()
+    window_dates = [today_madrid + timedelta(days=i) for i in range(7)]
+    start_str = window_dates[0].isoformat()
+    end_str = window_dates[-1].isoformat()
+
+    override_map = {d["date"]: d for d in (days_override or []) if d.get("date")}
+    day_configs: List[Dict[str, Any]] = []
+    for d_obj in window_dates:
+        d_str = d_obj.isoformat()
+        if d_str in override_map:
+            day_configs.append(override_map[d_str])
+        else:
+            day_configs.append(await _compute_day_schedule(db, d_obj, plan))
+
+    schedules = _build_grouped_weekly_schedules(
+        day_configs=day_configs,
+        start_date_str=start_str,
+        end_date_str=end_str,
+        suspend_closed_days=bool(plan.get("suspend_closed_days", True)),
+        closed_day_suspend_time=plan.get("closed_day_suspend_time") or "00:05",
+    )
+
+    if not schedules:
+        raise VnnoxApiError(
+            "No hay ninguna regla para programar en los próximos 7 días.",
+            status_code=400,
+        )
+
+    logger.info(
+        "[VNNOX Weekly Sync] '%s' enviando %d regla(s) agrupadas (%s a %s) a %d pantalla(s): %s",
+        triggered_by,
+        len(schedules),
+        start_str,
+        end_str,
+        len(player_ids),
+        [(s["status"], s["execTime"], s["weekDays"]) for s in schedules],
+    )
+
+    result = await VnnoxService.set_scheduled_screen_status(
+        player_ids=player_ids,
+        schedules=schedules,
+    )
+
+    vnnox_resp = result.get("vnnox_response", {})
+    ok_ids = vnnox_resp.get("success", []) if isinstance(vnnox_resp, dict) else []
+    fail_ids = vnnox_resp.get("fail", []) if isinstance(vnnox_resp, dict) else []
+
+    plan_to_save = dict(plan)
+    plan_to_save["last_applied_date"] = start_str
+    plan_to_save["last_applied_at"] = datetime.now(timezone.utc).isoformat()
+    plan_to_save["last_applied_by"] = triggered_by
+    plan_to_save["last_applied_summary"] = {
+        "start_date": start_str,
+        "end_date": end_str,
+        "schedules_count": len(schedules),
+        "grouped_rules": [
+            {
+                "status": s["status"],
+                "execTime": s["execTime"],
+                "weekDays": s["weekDays"],
+                "weekDaysLabels": [VNNOX_WEEKDAY_LABELS[w] for w in s["weekDays"]],
+            }
+            for s in schedules
+        ],
+        "success_count": len(ok_ids),
+        "fail_count": len(fail_ids),
+        "success_ids": ok_ids,
+        "fail_ids": fail_ids,
+    }
+    await _save_plan(db, plan_to_save, triggered_by)
+
+    return {
+        "start_date": start_str,
+        "end_date": end_str,
+        "grouped_rules": schedules,
+        "plan": plan_to_save,
+        **result,
+    }
+
+
+async def vnnox_daily_sync_loop():
+    """
+    Tarea en segundo plano que comprueba cada 60s (hora Europe/Madrid) si ya corresponde
+    renovar automáticamente la ventana de los próximos 7 días en VNNOX.
+    """
+    logger.info("[VNNOX Scheduler] Iniciada tarea de sincronización automática (ventana 7 días)")
+    await asyncio.sleep(10)
+    while True:
+        try:
+            if VnnoxService.is_configured():
+                now_madrid = datetime.now(MADRID_TZ)
+                today_str = now_madrid.date().isoformat()
+                now_hhmm = now_madrid.strftime("%H:%M")
+
+                async with SessionLocal() as db:
+                    plan = await _load_plan(db)
+                    if (
+                        plan.get("auto_sync_enabled", True)
+                        and plan.get("player_ids")
+                        and plan.get("last_applied_date") != today_str
+                        and now_hhmm >= (plan.get("auto_sync_time") or "00:05")
+                    ):
+                        logger.info(
+                            "[VNNOX Scheduler] Renovando ventana de 7 días para %s (hora %s)",
+                            today_str,
+                            now_hhmm,
+                        )
+                        await sync_weekly_plan_to_vnnox(db, triggered_by="auto-scheduler")
+        except Exception as exc:
+            logger.error("[VNNOX Scheduler] Error en ciclo automático: %s", exc)
+
+        await asyncio.sleep(60)
+
+
+@router.post("/schedule-apply")
+async def apply_vnnox_schedule(
+    request: ApplyScheduleRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: Annotated[dict, Depends(get_current_active_user)] = None,
+):
+    """
+    Guarda el calendario/reglas completo en ShowsTrack y sincroniza en VNNOX
+    los próximos 7 días agrupados limpiamente por weekDays.
+    """
+    username = _extract_username(current_user)
+    existing_plan = await _load_plan(db)
+    plan_to_use = request.plan_config.model_dump() if request.plan_config else dict(existing_plan)
+    plan_to_use["player_ids"] = request.player_ids
+    plan_to_use["suspend_closed_days"] = request.suspend_closed_days
+    plan_to_use["closed_day_suspend_time"] = request.closed_day_suspend_time
+
+    days_override = [d.model_dump() for d in request.days] if request.days else None
+
+    try:
+        sync_res = await sync_weekly_plan_to_vnnox(
+            db=db,
+            triggered_by=username,
+            plan_override=plan_to_use,
+            days_override=days_override,
+        )
+    except VnnoxConfigError as exc:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc))
+    except VnnoxApiError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=str(exc))
+
+    summary = sync_res["plan"]["last_applied_summary"]
+    return {
+        "success": True,
+        "message": (
+            f"VNNOX sincronizado ({sync_res['start_date']} a {sync_res['end_date']}): "
+            f"{summary['schedules_count']} regla(s) agrupadas "
+            f"({summary['success_count']} pantalla(s) OK, {summary['fail_count']} fallo/offline)"
+        ),
+        **sync_res,
+    }
+
+
+@router.post("/publish-web-program")
+async def publish_vnnox_web_program(
+    request: PublishWebProgramRequest,
+    current_user: Annotated[dict, Depends(get_current_active_user)] = None,
+):
+    """
+    Crea y publica un plan de reproducción 24/7 que muestra únicamente la web de ShowsTrack
+    en las pantallas VNNOX seleccionadas.
+    """
+    username = _extract_username(current_user)
+    logger.info(
+        "[VNNOX] Usuario '%s' publicando plan Solo Web '%s' (%s) en %d pantalla(s)",
+        username,
+        request.program_name,
+        request.url,
+        len(request.player_ids),
+    )
+
+    try:
+        result = await VnnoxService.publish_web_program(
+            player_ids=request.player_ids,
+            url=request.url,
+            program_name=request.program_name,
+        )
+    except VnnoxConfigError as exc:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc))
+    except VnnoxApiError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=str(exc))
+
+    vnnox_resp = result.get("vnnox_response", {})
+    ok_ids = vnnox_resp.get("success", []) if isinstance(vnnox_resp, dict) else []
+    fail_ids = vnnox_resp.get("fail", []) if isinstance(vnnox_resp, dict) else []
+
+    return {
+        "success": True,
+        "message": (
+            f"Plan 'Solo Web' publicado en VNNOX: "
+            f"{len(ok_ids)} pantalla(s) OK, {len(fail_ids)} fallo/offline"
+        ),
+        **result,
+    }

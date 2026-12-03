@@ -38,6 +38,12 @@ app.include_router(admin_router)
 app.include_router(public_router)
 app.include_router(vnnox_router)
 
+# Iniciar tarea en segundo plano de sincronización diaria con VNNOX
+@app.on_event("startup")
+async def start_vnnox_daily_scheduler():
+    from app.routers.vnnox import vnnox_daily_sync_loop
+    asyncio.create_task(vnnox_daily_sync_loop())
+
 class HealthResponse(BaseModel):
     status: str
     timestamp: datetime

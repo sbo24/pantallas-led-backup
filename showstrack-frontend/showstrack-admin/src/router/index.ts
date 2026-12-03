@@ -70,6 +70,13 @@ const router = createRouter({
       beforeEnter: requiresAuth,
       meta: { title: 'Pantallas VNNOX', requiresAuth: true }
     },
+    {
+      path: '/vnnox-schedule',
+      name: 'vnnox-schedule',
+      component: () => import('../views/VnnoxScheduleView.vue'),
+      beforeEnter: requiresAuth,
+      meta: { title: 'Plan de Pantallas', requiresAuth: true }
+    },
     
     // Utility routes
     {

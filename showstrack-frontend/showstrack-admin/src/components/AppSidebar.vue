@@ -84,6 +84,16 @@
         Pantallas VNNOX
       </router-link>
 
+      <!-- VNNOX Schedule Plan -->
+      <router-link
+        to="/vnnox-schedule"
+        class="group flex items-center px-3 py-2.5 text-sm font-medium rounded-md"
+        :class="isCurrentRoute('/vnnox-schedule') ? activeClasses : inactiveClasses"
+      >
+        <CalendarDaysIcon class="mr-3 h-5 w-5 flex-shrink-0" />
+        Plan de Pantallas
+      </router-link>
+
       <!-- Settings -->
       <router-link
         to="/settings"
@@ -130,7 +140,8 @@ import {
   UserIcon,
   ChevronRightIcon,
   ComputerDesktopIcon,
-  TvIcon
+  TvIcon,
+  CalendarDaysIcon
 } from '@heroicons/vue/24/outline'
 import { useAuthStore } from '@/stores/auth'
 import { useAlertsStore } from '@/stores/alerts'
