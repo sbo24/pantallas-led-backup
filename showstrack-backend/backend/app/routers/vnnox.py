@@ -289,12 +289,6 @@ class ApplyScheduleRequest(BaseModel):
     plan_config: Optional[SchedulePlanUpdate] = None
 
 
-class PublishWebProgramRequest(BaseModel):
-    player_ids: List[str] = Field(..., min_length=1)
-    url: str = Field(default="http://172.26.131.240:8081/", min_length=1)
-    program_name: str = Field(default="ShowsTrack_Solo_Web", min_length=1)
-
-
 @router.get("/players")
 async def list_vnnox_players(
     current_user: Annotated[dict, Depends(get_current_active_user)],
@@ -884,47 +878,4 @@ async def apply_vnnox_schedule(
             f"({summary['success_count']} pantalla(s) OK, {summary['fail_count']} fallo/offline)"
         ),
         **sync_res,
-    }
-
-
-@router.post("/publish-web-program")
-async def publish_vnnox_web_program(
-    request: PublishWebProgramRequest,
-    current_user: Annotated[dict, Depends(get_current_active_user)] = None,
-):
-    """
-    Crea y publica un plan de reproducción 24/7 que muestra únicamente la web de ShowsTrack
-    en las pantallas VNNOX seleccionadas.
-    """
-    username = _extract_username(current_user)
-    logger.info(
-        "[VNNOX] Usuario '%s' publicando plan Solo Web '%s' (%s) en %d pantalla(s)",
-        username,
-        request.program_name,
-        request.url,
-        len(request.player_ids),
-    )
-
-    try:
-        result = await VnnoxService.publish_web_program(
-            player_ids=request.player_ids,
-            url=request.url,
-            program_name=request.program_name,
-        )
-    except VnnoxConfigError as exc:
-        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc))
-    except VnnoxApiError as exc:
-        raise HTTPException(status_code=exc.status_code, detail=str(exc))
-
-    vnnox_resp = result.get("vnnox_response", {})
-    ok_ids = vnnox_resp.get("success", []) if isinstance(vnnox_resp, dict) else []
-    fail_ids = vnnox_resp.get("fail", []) if isinstance(vnnox_resp, dict) else []
-
-    return {
-        "success": True,
-        "message": (
-            f"Plan 'Solo Web' publicado en VNNOX: "
-            f"{len(ok_ids)} pantalla(s) OK, {len(fail_ids)} fallo/offline"
-        ),
-        **result,
     }

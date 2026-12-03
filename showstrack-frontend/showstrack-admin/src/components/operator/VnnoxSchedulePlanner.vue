@@ -19,15 +19,6 @@
         <button
           type="button"
           class="btn-secondary"
-          :disabled="isSaving || isApplying || isPublishingWeb || selectedPlayerIds.length === 0"
-          @click="showWebModal = true"
-          title="Publicar un plan de reproducción 24/7 que muestre únicamente la web de ShowsTrack"
-        >
-          🌐 Publicar Plan "Solo Web"
-        </button>
-        <button
-          type="button"
-          class="btn-secondary"
           :disabled="isSaving || isApplying"
           @click="savePlanOnly"
         >
@@ -382,48 +373,6 @@
         </div>
       </div>
     </div>
-    <!-- Modal de confirmación para publicar Plan Solo Web -->
-    <div v-if="showWebModal" class="modal-backdrop" @click="showWebModal = false">
-      <div class="modal-card" @click.stop>
-        <div class="modal-header">
-          <h4>🌐 Publicar Plan de Reproducción "Solo Web"</h4>
-          <button type="button" class="btn-close-modal" @click="showWebModal = false">✕</button>
-        </div>
-
-        <div class="modal-body">
-          <p class="modal-desc">
-            Crea y publica un plan de reproducción <strong>24/7 (todos los días)</strong> que mostrará únicamente la web de ShowsTrack a pantalla completa en las pantallas seleccionadas:
-          </p>
-
-          <label class="field-inline">
-            <span>Nombre del plan</span>
-            <input type="text" v-model="webProgramName" class="input-clean" />
-          </label>
-
-          <label class="field-inline">
-            <span>URL a mostrar</span>
-            <input type="url" v-model="webProgramUrl" class="input-clean" />
-          </label>
-
-          <ul class="confirm-players-list">
-            <li v-for="name in selectedPlayerNames" :key="name">📺 {{ name }}</li>
-          </ul>
-
-          <p class="modal-note">
-            Este plan sustituirá el contenido actual de las pantallas seleccionadas por la web 24/7. El encendido/suspensión seguirá controlándose desde Control Programado.
-          </p>
-        </div>
-
-        <div class="modal-footer">
-          <button type="button" class="btn-secondary" @click="showWebModal = false" :disabled="isPublishingWeb">
-            Cancelar
-          </button>
-          <button type="button" class="btn-primary" @click="executePublishWebProgram" :disabled="isPublishingWeb || !webProgramUrl.trim()">
-            {{ isPublishingWeb ? '⏳ Publicando en VNNOX...' : '🚀 Publicar Solo Web' }}
-          </button>
-        </div>
-      </div>
-    </div>
   </div>
 </template>
 
@@ -472,11 +421,7 @@ const isLoadingPlayers = ref(false)
 const isLoadingPreview = ref(false)
 const isSaving = ref(false)
 const isApplying = ref(false)
-const isPublishingWeb = ref(false)
 const showApplyModal = ref(false)
-const showWebModal = ref(false)
-const webProgramName = ref('ShowsTrack_Solo_Web')
-const webProgramUrl = ref('http://172.26.131.240:8081/')
 
 const toIsoDate = (d: Date) => {
   const y = d.getFullYear()
@@ -821,37 +766,6 @@ const executeApplyToVnnox = async () => {
     showErrorToast(err.message || 'Error al enviar plan a VNNOX')
   } finally {
     isApplying.value = false
-  }
-}
-
-const executePublishWebProgram = async () => {
-  if (selectedPlayerIds.value.length === 0) {
-    showErrorToast('Selecciona al menos una pantalla')
-    return
-  }
-  isPublishingWeb.value = true
-  try {
-    const resp = await fetch(`${getApiBaseUrl()}/api/admin/vnnox/publish-web-program`, {
-      method: 'POST',
-      headers: getAuthHeaders(),
-      body: JSON.stringify({
-        player_ids: selectedPlayerIds.value,
-        url: webProgramUrl.value.trim(),
-        program_name: webProgramName.value.trim() || 'ShowsTrack_Solo_Web'
-      })
-    })
-    if (!resp.ok) {
-      const err = await resp.json().catch(() => ({}))
-      throw new Error(err.detail || 'Error publicando plan Solo Web en VNNOX')
-    }
-    const result = await resp.json()
-    showWebModal.value = false
-    showSuccessToast(result.message || '🌐 Plan Solo Web publicado en VNNOX')
-  } catch (err: any) {
-    console.error('[VnnoxSchedulePlanner] Error publish web:', err)
-    showErrorToast(err.message || 'No se pudo publicar el plan Solo Web')
-  } finally {
-    isPublishingWeb.value = false
   }
 }
 
