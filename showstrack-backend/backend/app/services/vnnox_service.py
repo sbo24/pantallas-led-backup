@@ -349,3 +349,107 @@ class VnnoxService:
             "requested_player_ids": player_ids,
             "vnnox_response": resp_data,
         }
+
+    @classmethod
+    async def set_brightness(
+        cls,
+        player_ids: List[str],
+        value: int,
+    ) -> Dict[str, Any]:
+        """
+        Ajusta el brillo en tiempo real (0-100%) en una o varias pantallas LED
+        mediante /v2/player/real-time-control/brightness.
+        """
+        if not player_ids:
+            raise VnnoxApiError("Debes seleccionar al menos una pantalla.", status_code=400)
+        if not (0 <= value <= 100):
+            raise VnnoxApiError("El brillo debe estar entre 0 y 100.", status_code=400)
+
+        cfg = cls._get_config()
+        headers = cls._build_headers()
+        url = f"{cfg['base_url']}/v2/player/real-time-control/brightness"
+        payload = {
+            "playerIds": player_ids,
+            "value": int(value),
+        }
+
+        try:
+            async with httpx.AsyncClient(timeout=cls.DEFAULT_TIMEOUT) as client:
+                response = await client.post(url, json=payload, headers=headers)
+        except httpx.RequestError as exc:
+            logger.error("Error de red enviando brillo en tiempo real a VNNOX: %s", exc)
+            raise VnnoxApiError(f"No se pudo conectar con VNNOX: {exc}", status_code=502)
+
+        try:
+            resp_data = response.json()
+        except Exception:
+            resp_data = {"raw": response.text}
+
+        if response.status_code != 200:
+            logger.error("VNNOX brightness realtime devolvió HTTP %s: %s", response.status_code, resp_data)
+            vnnox_err = resp_data.get("error", {}) if isinstance(resp_data, dict) else {}
+            err_msg = vnnox_err.get("message", "") or f"HTTP {response.status_code}"
+            raise VnnoxApiError(
+                f"VNNOX rechazó el ajuste de brillo ({err_msg})",
+                status_code=403 if response.status_code == 403 else 502,
+                details=resp_data,
+            )
+
+        logger.info("Brillo %d%% enviado en tiempo real a %d pantalla(s)", value, len(player_ids))
+        return {
+            "value": value,
+            "requested_player_ids": player_ids,
+            "vnnox_response": resp_data,
+        }
+
+    @classmethod
+    async def set_scheduled_brightness(
+        cls,
+        player_ids: List[str],
+        schedules: List[Dict[str, Any]],
+    ) -> Dict[str, Any]:
+        """
+        Envía la programación diaria de brillo (Día / Tarde / Noche) a VNNOX
+        mediante /v2/player/scheduled-control/brightness.
+        """
+        if not player_ids:
+            raise VnnoxApiError("Debes seleccionar al menos una pantalla.", status_code=400)
+        if not schedules:
+            raise VnnoxApiError("Debes activar al menos una franja de brillo.", status_code=400)
+
+        cfg = cls._get_config()
+        headers = cls._build_headers()
+        url = f"{cfg['base_url']}/v2/player/scheduled-control/brightness"
+        payload = {
+            "playerIds": player_ids,
+            "schedules": schedules,
+        }
+
+        try:
+            async with httpx.AsyncClient(timeout=25.0) as client:
+                response = await client.post(url, json=payload, headers=headers)
+        except httpx.RequestError as exc:
+            logger.error("Error de red enviando brillo programado a VNNOX: %s", exc)
+            raise VnnoxApiError(f"No se pudo conectar con VNNOX: {exc}", status_code=502)
+
+        try:
+            resp_data = response.json()
+        except Exception:
+            resp_data = {"raw": response.text}
+
+        if response.status_code != 200:
+            logger.error("VNNOX scheduled brightness devolvió HTTP %s: %s", response.status_code, resp_data)
+            vnnox_err = resp_data.get("error", {}) if isinstance(resp_data, dict) else {}
+            err_msg = vnnox_err.get("message", "") or f"HTTP {response.status_code}"
+            raise VnnoxApiError(
+                f"VNNOX rechazó la programación de brillo ({err_msg})",
+                status_code=403 if response.status_code == 403 else 502,
+                details=resp_data,
+            )
+
+        logger.info("Programación de brillo (%d franjas) enviada a %d pantalla(s)", len(schedules), len(player_ids))
+        return {
+            "schedules_count": len(schedules),
+            "requested_player_ids": player_ids,
+            "vnnox_response": resp_data,
+        }

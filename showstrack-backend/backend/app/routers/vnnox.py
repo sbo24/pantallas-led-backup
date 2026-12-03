@@ -34,6 +34,21 @@ router = APIRouter(
 
 SCHEDULE_PLAN_KEY = "vnnox_schedule_plan"
 TIME_SYNC_CONFIG_KEY = "vnnox_time_sync_config"
+BRIGHTNESS_CONFIG_KEY = "vnnox_brightness_config"
+
+DEFAULT_BRIGHTNESS_CONFIG: Dict[str, Any] = {
+    "scope": "all_online",  # "all_online" | "plan_only"
+    "slots": [
+        {"id": "day", "label": "Día (Mañana)", "enabled": True, "time": "09:00", "value": 85},
+        {"id": "afternoon", "label": "Tarde (Atardecer)", "enabled": True, "time": "18:30", "value": 50},
+        {"id": "night", "label": "Noche (El Sueño de Toledo)", "enabled": True, "time": "21:00", "value": 25},
+    ],
+    "last_applied_at": None,
+    "last_applied_count": 0,
+    "last_applied_by": None,
+    "last_realtime_value": None,
+    "last_realtime_at": None,
+}
 
 DEFAULT_TIME_SYNC_CONFIG: Dict[str, Any] = {
     "enabled": True,
@@ -282,6 +297,70 @@ class TimeSyncConfigRequest(BaseModel):
     sync_time: str = Field("06:00", pattern=r"^\d{2}:\d{2}$", description="Hora diaria HH:MM (Europe/Madrid)")
     server: Literal["ntp1.aliyun.com", "us.ntp.org.cn"] = Field("ntp1.aliyun.com")
     scope: Literal["all_online", "plan_only"] = Field("all_online")
+
+
+class BrightnessSlotItem(BaseModel):
+    id: str
+    label: str
+    enabled: bool = True
+    time: str = Field(..., pattern=r"^\d{2}:\d{2}$")
+    value: int = Field(..., ge=0, le=100)
+
+
+class BrightnessConfigRequest(BaseModel):
+    scope: Literal["all_online", "plan_only"] = Field("all_online")
+    slots: List[BrightnessSlotItem] = Field(..., min_length=1)
+
+
+class BrightnessRealtimeRequest(BaseModel):
+    value: int = Field(..., ge=0, le=100)
+    scope: Literal["all_online", "plan_only"] = Field("all_online")
+    player_ids: Optional[List[str]] = None
+
+
+async def _load_brightness_config(db: AsyncSession) -> Dict[str, Any]:
+    stmt = select(GlobalSettings).where(GlobalSettings.key == BRIGHTNESS_CONFIG_KEY)
+    res = await db.execute(stmt)
+    setting = res.scalar_one_or_none()
+    merged = {
+        **DEFAULT_BRIGHTNESS_CONFIG,
+        "slots": [dict(s) for s in DEFAULT_BRIGHTNESS_CONFIG["slots"]],
+    }
+    if setting and isinstance(setting.value, dict):
+        merged.update(setting.value)
+    return merged
+
+
+async def _save_brightness_config(db: AsyncSession, data: Dict[str, Any], updated_by: str) -> Dict[str, Any]:
+    stmt = select(GlobalSettings).where(GlobalSettings.key == BRIGHTNESS_CONFIG_KEY)
+    res = await db.execute(stmt)
+    setting = res.scalar_one_or_none()
+    if setting:
+        setting.value = data
+        setting.updated_by = updated_by
+        setting.updated_at = func.now()
+    else:
+        setting = GlobalSettings(
+            key=BRIGHTNESS_CONFIG_KEY,
+            value=data,
+            description="Configuración de brillo automático Día/Tarde/Noche en pantallas VNNOX",
+            updated_by=updated_by,
+        )
+        db.add(setting)
+    await db.commit()
+    return data
+
+
+async def _resolve_target_players_by_scope(db: AsyncSession, scope: str, explicit_ids: Optional[List[str]] = None) -> List[str]:
+    if explicit_ids:
+        return list(explicit_ids)
+    players_data = await VnnoxService.get_players(start=0, count=200)
+    online_ids = [p["player_id"] for p in players_data.get("players", []) if p.get("online")]
+    if scope == "plan_only":
+        plan = await _load_plan(db)
+        plan_ids = set(plan.get("player_ids") or [])
+        return [pid for pid in online_ids if pid in plan_ids]
+    return online_ids
 
 
 async def _load_time_sync_config(db: AsyncSession) -> Dict[str, Any]:
@@ -548,6 +627,116 @@ async def update_vnnox_time_sync_config(
         "message": f"Sincronización horaria automática guardada ({saved['sync_time']})",
         "config": saved,
     }
+
+
+@router.get("/brightness-config")
+async def get_vnnox_brightness_config(
+    db: AsyncSession = Depends(get_db),
+    current_user: Annotated[dict, Depends(get_current_admin_user)] = None,
+):
+    """Obtener la configuración de brillo Día/Tarde/Noche de pantallas VNNOX."""
+    cfg = await _load_brightness_config(db)
+    return {"success": True, "config": cfg}
+
+
+@router.put("/brightness-config")
+async def update_vnnox_brightness_config(
+    request: BrightnessConfigRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: Annotated[dict, Depends(get_current_admin_user)] = None,
+):
+    """Guardar en ShowsTrack la configuración de brillo Día/Tarde/Noche."""
+    username = _extract_username(current_user)
+    cfg = await _load_brightness_config(db)
+    cfg["scope"] = request.scope
+    cfg["slots"] = [s.model_dump() for s in request.slots]
+    saved = await _save_brightness_config(db, cfg, username)
+    return {"success": True, "message": "Configuración de brillo guardada.", "config": saved}
+
+
+@router.post("/brightness-realtime")
+async def apply_vnnox_brightness_realtime(
+    request: BrightnessRealtimeRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: Annotated[dict, Depends(get_current_active_user)] = None,
+):
+    """Aplicar un porcentaje de brillo (0-100%) inmediatamente en las pantallas LED."""
+    username = _extract_username(current_user)
+    try:
+        target_ids = await _resolve_target_players_by_scope(db, request.scope, request.player_ids)
+        if not target_ids:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="No hay pantallas en línea para ajustar el brillo.",
+            )
+        result = await VnnoxService.set_brightness(player_ids=target_ids, value=request.value)
+        cfg = await _load_brightness_config(db)
+        cfg["last_realtime_value"] = request.value
+        cfg["last_realtime_at"] = datetime.now(MADRID_TZ).isoformat()
+        await _save_brightness_config(db, cfg, username)
+        return {
+            "success": True,
+            "message": f"Brillo al {request.value}% aplicado en {len(target_ids)} pantalla(s).",
+            "config": cfg,
+            **result,
+        }
+    except VnnoxConfigError as exc:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc))
+    except VnnoxApiError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=str(exc))
+
+
+@router.post("/brightness-apply")
+async def apply_vnnox_brightness_schedule(
+    request: BrightnessConfigRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: Annotated[dict, Depends(get_current_admin_user)] = None,
+):
+    """Guardar y enviar la programación automática Día/Tarde/Noche a VNNOX."""
+    username = _extract_username(current_user)
+    active_slots = [s for s in request.slots if s.enabled]
+    if not active_slots:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Activa al menos una franja horaria de brillo antes de enviar a VNNOX.",
+        )
+
+    schedules = [
+        {
+            "startDate": "2026-01-01",
+            "endDate": "2035-12-31",
+            "weekDays": [0, 1, 2, 3, 4, 5, 6],
+            "execTime": f"{slot.time}:00",
+            "value": int(slot.value),
+        }
+        for slot in active_slots
+    ]
+
+    try:
+        target_ids = await _resolve_target_players_by_scope(db, request.scope)
+        if not target_ids:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="No hay pantallas en línea para enviar la programación de brillo.",
+            )
+        result = await VnnoxService.set_scheduled_brightness(player_ids=target_ids, schedules=schedules)
+        cfg = await _load_brightness_config(db)
+        cfg["scope"] = request.scope
+        cfg["slots"] = [s.model_dump() for s in request.slots]
+        cfg["last_applied_at"] = datetime.now(MADRID_TZ).isoformat()
+        cfg["last_applied_count"] = len(target_ids)
+        cfg["last_applied_by"] = username
+        saved = await _save_brightness_config(db, cfg, username)
+        return {
+            "success": True,
+            "message": f"Programación de brillo ({len(active_slots)} franjas) enviada a {len(target_ids)} pantalla(s).",
+            "config": saved,
+            **result,
+        }
+    except VnnoxConfigError as exc:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc))
+    except VnnoxApiError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=str(exc))
 
 
 @router.get("/schedule-plan")
@@ -1050,7 +1239,7 @@ async def vnnox_daily_sync_loop():
                             if scope == "plan_only":
                                 target_ids = list(plan.get("player_ids") or [])
                             else:
-                                players_data = await VnnoxService.list_players(start=0, count=200)
+                                players_data = await VnnoxService.get_players(start=0, count=200)
                                 target_ids = [
                                     p["player_id"]
                                     for p in players_data.get("players", [])
