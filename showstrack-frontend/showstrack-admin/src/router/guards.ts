@@ -41,8 +41,9 @@ export const requiresGuest = (
   const authStore = useAuthStore()
   
   if (authStore.isAuthenticated) {
-    // Redirect to dashboard or intended destination
-    const redirectTo = to.query.redirect as string || '/dashboard'
+    // Redirect to default home according to role
+    const defaultRoute = authStore.isCecom ? '/operator' : '/dashboard'
+    const redirectTo = (to.query.redirect as string) || defaultRoute
     next(redirectTo)
   } else {
     next()
@@ -50,24 +51,27 @@ export const requiresGuest = (
 }
 
 // Admin guard - Requires admin role
-export const requiresAdmin = (
+export const requiresAdmin = async (
   to: RouteLocationNormalized,
   from: RouteLocationNormalized,
   next: NavigationGuardNext
-): void => {
+): Promise<void> => {
   const authStore = useAuthStore()
   
   if (!authStore.isAuthenticated) {
-    next({
-      name: 'login',
-      query: { redirect: to.fullPath }
-    })
-    return
+    const restored = await authStore.checkAuthStatus()
+    if (!restored) {
+      next({
+        name: 'login',
+        query: { redirect: to.fullPath }
+      })
+      return
+    }
   }
   
   if (!authStore.isAdmin) {
-    // Redirect to unauthorized page or dashboard
-    next({ name: 'unauthorized' })
+    // CECOM y otros roles restringidos van directo a su vista permitida
+    next(authStore.isCecom ? '/operator' : { name: 'unauthorized' })
     return
   }
   

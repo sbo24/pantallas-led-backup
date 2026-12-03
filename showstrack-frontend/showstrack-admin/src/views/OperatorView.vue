@@ -85,7 +85,7 @@
         
         <!-- Controles del preview -->
         <div class="preview-controls">
-          <label class="demo-toggle">
+          <label v-if="authStore.isAdmin" class="demo-toggle">
             <input 
               type="checkbox" 
               v-model="demoMode"
@@ -93,6 +93,7 @@
             />
             <span>Modo Demo</span>
           </label>
+          <span v-else class="cecom-role-note">👁️ Modo CECOM (solo mensaje y pantallas)</span>
           
           <div class="preview-action-links">
             <a 
@@ -124,9 +125,10 @@
               :class="{ active: activeTab === 'shows' }"
               @click="activeTab = 'shows'"
             >
-              🎭 Espectáculos en Vivo
+              {{ authStore.isAdmin ? '🎭 Espectáculos en Vivo' : '💬 Mensaje en Pantalla' }}
             </button>
             <button 
+              v-if="authStore.isAdmin"
               type="button"
               class="tab-btn" 
               :class="{ active: activeTab === 'slides' }"
@@ -149,6 +151,7 @@
         <template v-if="activeTab === 'shows'">
           <div class="shows-tab-content">
             <ShowsControlGrid 
+              v-if="authStore.isAdmin"
               :demo-mode="demoMode"
               :shows="uniqueShows"
               :is-loading="isLoadingShows"
@@ -158,8 +161,12 @@
             />
             
             <!-- Mensaje personalizado -->
-            <div class="message-section">
+            <div class="message-section" :class="{ 'message-section-full': !authStore.isAdmin }">
               <h3 class="subsection-title">💬 Mensaje Personalizado en Pantalla</h3>
+              <p v-if="!authStore.isAdmin" class="cecom-help-text">
+                Escribe aquí el mensaje que aparecerá en el pie de las pantallas LED públicas y pulsa <strong>Publicar Mensaje</strong>.
+                Para encender o suspender pantallas, entra en <strong>Pantallas VNNOX</strong> en el menú lateral.
+              </p>
               <div class="message-editor">
                 <textarea
                   v-model="customMessage"
@@ -184,7 +191,7 @@
           </div>
         </template>
 
-        <template v-else-if="activeTab === 'slides'">
+        <template v-else-if="activeTab === 'slides' && authStore.isAdmin">
           <div class="slides-tab-content">
             <SlidesScheduleControl />
           </div>
@@ -886,6 +893,23 @@ onUnmounted(() => {
   border-top: 1px solid #e2e8f0;
   background-color: #f8fafc;
   flex-shrink: 0;
+}
+
+.cecom-role-note {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: #475569;
+}
+
+.cecom-help-text {
+  margin: 0 0 0.75rem;
+  font-size: 0.84375rem;
+  color: #475569;
+  line-height: 1.45;
+}
+
+.message-section-full {
+  margin-top: 0.25rem;
 }
 
 .preview-action-links {

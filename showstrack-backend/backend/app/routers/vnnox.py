@@ -18,7 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql import func
 
 from app.database.session import SessionLocal, get_db
-from app.dependencies import get_current_active_user
+from app.dependencies import get_current_active_user, get_current_admin_user
 from app.models.event import ScheduledEvent
 from app.models.settings import GlobalSettings
 from app.models.show import Show
@@ -428,7 +428,7 @@ async def permanent_suspend_vnnox_screens(
 @router.get("/schedule-plan")
 async def get_vnnox_schedule_plan(
     db: AsyncSession = Depends(get_db),
-    current_user: Annotated[dict, Depends(get_current_active_user)] = None,
+    current_user: Annotated[dict, Depends(get_current_admin_user)] = None,
 ):
     """Obtiene la configuración guardada del plan de encendido/suspensión VNNOX."""
     plan = await _load_plan(db)
@@ -439,7 +439,7 @@ async def get_vnnox_schedule_plan(
 async def save_vnnox_schedule_plan(
     request: SchedulePlanUpdate,
     db: AsyncSession = Depends(get_db),
-    current_user: Annotated[dict, Depends(get_current_active_user)] = None,
+    current_user: Annotated[dict, Depends(get_current_admin_user)] = None,
 ):
     """Guarda las reglas del plan de pantallas y excepciones por día en ShowsTrack."""
     username = _extract_username(current_user)
@@ -471,7 +471,7 @@ async def preview_vnnox_schedule(
     close_after_minutes: Optional[int] = Query(default=None, ge=0, le=360),
     close_fixed_time: Optional[str] = Query(default=None),
     db: AsyncSession = Depends(get_db),
-    current_user: Annotated[dict, Depends(get_current_active_user)] = None,
+    current_user: Annotated[dict, Depends(get_current_admin_user)] = None,
 ):
     """
     Calcula día a día el horario de encendido y suspensión de pantallas en base a los
@@ -922,7 +922,7 @@ async def vnnox_daily_sync_loop():
 async def apply_vnnox_schedule(
     request: ApplyScheduleRequest,
     db: AsyncSession = Depends(get_db),
-    current_user: Annotated[dict, Depends(get_current_active_user)] = None,
+    current_user: Annotated[dict, Depends(get_current_admin_user)] = None,
 ):
     """
     Guarda el calendario/reglas completo en ShowsTrack y sincroniza en VNNOX

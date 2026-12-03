@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, status, Query, File, Uplo
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database.session import get_db
-from app.dependencies import get_current_active_user
+from app.dependencies import get_current_active_user, require_admin_or_cecom_custom_message
 from app.services.show_service import ShowService
 from app.services.event_service import EventService
 from app.services.alert_service import AlertService
@@ -70,7 +70,11 @@ from app.schemas.import_sync import (
 # )
 from app.models.user import User
 
-router = APIRouter(prefix="/api/admin", tags=["Administration"])
+router = APIRouter(
+    prefix="/api/admin",
+    tags=["Administration"],
+    dependencies=[Depends(require_admin_or_cecom_custom_message)],
+)
 
 
 # ===== SHOWS ENDPOINTS =====

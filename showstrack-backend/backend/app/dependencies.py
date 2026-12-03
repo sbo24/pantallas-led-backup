@@ -3,7 +3,7 @@ Dependencias de FastAPI para autenticacion y base de datos
 """
 from datetime import datetime, timedelta
 from typing import Optional, Annotated
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordBearer
 from jose import JWTError, jwt
 from passlib.context import CryptContext
@@ -115,3 +115,22 @@ async def get_current_admin_user(
             detail="Not enough permissions"
         )
     return current_user
+
+
+async def require_admin_or_cecom_custom_message(
+    request: Request,
+    current_user: Annotated[User, Depends(get_current_active_user)],
+) -> User:
+    """
+    Permite acceso total a 'admin'.
+    Para 'cecom', solo permite GET/PUT en /api/admin/config/custom-message.
+    """
+    role_name = current_user.role.name if current_user.role else ""
+    if role_name == "admin":
+        return current_user
+    if role_name == "cecom" and request.url.path.rstrip("/") == "/api/admin/config/custom-message":
+        return current_user
+    raise HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail="Permisos insuficientes para esta operación",
+    )

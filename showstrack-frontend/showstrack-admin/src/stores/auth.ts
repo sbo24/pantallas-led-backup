@@ -27,6 +27,10 @@ export const useAuthStore = defineStore('auth', () => {
   const isAdmin: ComputedRef<boolean> = computed(() => 
     hasRole.value('admin')
   )
+
+  const isCecom: ComputedRef<boolean> = computed(() =>
+    hasRole.value('cecom')
+  )
   
   const userDisplayName: ComputedRef<string> = computed(() => 
     user.value?.username || user.value?.email || 'Usuario'
@@ -322,6 +326,7 @@ export const useAuthStore = defineStore('auth', () => {
     isAuthenticated,
     hasRole,
     isAdmin,
+    isCecom,
     userDisplayName,
     
     // Actions
