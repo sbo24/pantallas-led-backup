@@ -1,27 +1,24 @@
 <template>
   <div class="vnnox-schedule-planner">
-    <!-- Cabecera -->
+    <!-- Cabecera principal -->
     <div class="planner-header">
       <div class="header-main">
         <div class="title-with-pill">
-          <h2 class="planner-title">Plan de Encendido y Suspensión de Pantallas</h2>
-          <span class="badge-auto">VNNOX · Espectáculos</span>
+          <h2 class="planner-title">Plan de Pantallas</h2>
+          <span class="badge-auto">VNNOX · API Puy du Fou</span>
         </div>
         <p class="planner-subtitle">
-          Programa automáticamente cuándo se encienden y suspenden las pantallas LED en función de los espectáculos de cada día.
+          Encendido y apagado automático de pantallas LED calculado con los espectáculos reales de cada día.
         </p>
       </div>
 
       <div class="header-actions">
-        <div v-if="lastAppliedText" class="last-sync-pill" :title="lastAppliedDetail">
-          ✅ Último envío: {{ lastAppliedText }}
-        </div>
         <button
           type="button"
           class="btn-secondary btn-pdf"
           :disabled="days.length === 0"
           @click="exportSchedulePDF"
-          title="Exportar informe visual en PDF con el plan de encendido y suspensión de pantallas"
+          title="Exportar informe visual en PDF"
         >
           📑 Exportar PDF
         </button>
@@ -31,7 +28,7 @@
           :disabled="isSaving || isApplying"
           @click="savePlanOnly"
         >
-          {{ isSaving ? '⏳ Guardando...' : '💾 Guardar Plan' }}
+          {{ isSaving ? '⏳ Guardando...' : '💾 Guardar' }}
         </button>
         <button
           type="button"
@@ -39,43 +36,94 @@
           :disabled="isApplying || selectedPlayerIds.length === 0 || weeklyGroupedRules.length === 0"
           @click="openApplyModal"
         >
-          {{ isApplying ? '⏳ Sincronizando...' : `🚀 Sincronizar 7 días con VNNOX (${weeklyGroupedRules.length} reglas)` }}
+          {{ isApplying ? '⏳ Sincronizando...' : '🚀 Sincronizar 7 días con VNNOX' }}
         </button>
       </div>
     </div>
 
-    <!-- Banner de sincronización diaria automática -->
-    <div class="autosync-banner" :class="{ 'is-paused': !rules.auto_sync_enabled }">
-      <label class="autosync-toggle">
-        <input type="checkbox" v-model="rules.auto_sync_enabled" />
-        <span class="autosync-title">
-          {{ rules.auto_sync_enabled ? '🤖 Renovación automática diaria ACTIVA' : '⏸️ Renovación automática diaria PAUSADA' }}
-        </span>
-      </label>
-      <div class="autosync-meta">
-        <span>Cada madrugada a las</span>
-        <input type="time" v-model="rules.auto_sync_time" class="input-clean" :disabled="!rules.auto_sync_enabled" />
-        <span>ShowsTrack renovará automáticamente en VNNOX los <strong>próximos 7 días agrupados por día de la semana</strong> (sin duplicados).</span>
+    <!-- Fila de Resumen Rápido (KPIs + Auto-renovación) -->
+    <div class="summary-strip">
+      <div class="kpi-card">
+        <span class="kpi-icon">📺</span>
+        <div class="kpi-body">
+          <span class="kpi-value">{{ selectedPlayerIds.length }} / {{ players.length }}</span>
+          <span class="kpi-label">Pantallas en plan</span>
+        </div>
+      </div>
+
+      <div class="kpi-card">
+        <span class="kpi-icon">🟢</span>
+        <div class="kpi-body">
+          <span class="kpi-value">{{ activeDaysCount }} días</span>
+          <span class="kpi-label">Con espectáculos</span>
+        </div>
+      </div>
+
+      <div class="kpi-card">
+        <span class="kpi-icon">🌙</span>
+        <div class="kpi-body">
+          <span class="kpi-value">{{ closedDaysCount }} días</span>
+          <span class="kpi-label">Cerrados (Suspend.)</span>
+        </div>
+      </div>
+
+      <div class="kpi-card kpi-autosync" :class="{ 'is-on': rules.auto_sync_enabled }">
+        <label class="autosync-switch-row">
+          <input type="checkbox" v-model="rules.auto_sync_enabled" class="switch-input" />
+          <div class="kpi-body">
+            <span class="kpi-value">
+              {{ rules.auto_sync_enabled ? `🤖 Auto (${rules.auto_sync_time})` : '⏸️ Auto Pausado' }}
+            </span>
+            <span class="kpi-label">
+              {{ lastAppliedText ? `Último envío: ${lastAppliedText}` : 'Renovación diaria 7 días' }}
+            </span>
+          </div>
+        </label>
       </div>
     </div>
 
-    <!-- Sección 1: Pantallas objetivo -->
+    <!-- Vista rápida: Qué se enviará a VNNOX esta semana -->
+    <div class="weekly-preview-card">
+      <div class="wp-header">
+        <div class="wp-title-group">
+          <span class="wp-title">⚡ Resumen que se enviará a VNNOX (Próximos 7 días)</span>
+          <span class="wp-sub">Agrupado por día de la semana para evitar filas duplicadas en VNNOX</span>
+        </div>
+        <span class="wp-count">{{ weeklyGroupedRules.length }} regla(s)</span>
+      </div>
+
+      <div v-if="weeklyGroupedRules.length === 0" class="wp-empty">
+        Sin reglas calculadas todavía.
+      </div>
+      <div v-else class="wp-chips-row">
+        <div
+          v-for="(r, idx) in weeklyGroupedRules"
+          :key="idx"
+          class="wp-rule-chip"
+          :class="r.status === 'OPEN' ? 'wprc-open' : 'wprc-close'"
+        >
+          <span class="wprc-status">{{ r.status === 'OPEN' ? '🟢 Normal' : '🌙 Suspendido' }}</span>
+          <strong class="wprc-time">{{ r.time }}</strong>
+          <span class="wprc-days">{{ r.daysText }}</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Sección 1: Pantallas del plan -->
     <div class="section-card">
       <div class="section-header-row">
         <div>
-          <h3 class="section-title">1. Pantallas incluidas en el plan</h3>
-          <p class="section-hint">Selecciona las pantallas de VNNOX que recibirán esta programación.</p>
+          <h3 class="section-title">1. Pantallas incluidas</h3>
+          <p class="section-hint">Marca qué pantallas recibirán este horario automático.</p>
         </div>
         <div class="quick-links">
-          <button type="button" class="btn-link" @click="selectOnlinePlayers" :disabled="onlinePlayersCount === 0">
-            Seleccionar en línea ({{ onlinePlayersCount }})
+          <button type="button" class="btn-chip-action" @click="selectOnlinePlayers" :disabled="onlinePlayersCount === 0">
+            🟢 Solo en línea ({{ onlinePlayersCount }})
           </button>
-          <span class="sep">·</span>
-          <button type="button" class="btn-link" @click="selectAllPlayers" :disabled="players.length === 0">
+          <button type="button" class="btn-chip-action" @click="selectAllPlayers" :disabled="players.length === 0">
             Todas ({{ players.length }})
           </button>
-          <span class="sep">·</span>
-          <button type="button" class="btn-link" @click="selectedPlayerIds = []" :disabled="selectedPlayerIds.length === 0">
+          <button type="button" class="btn-chip-action" @click="selectedPlayerIds = []" :disabled="selectedPlayerIds.length === 0">
             Limpiar
           </button>
         </div>
@@ -89,54 +137,52 @@
           class="player-chip"
           :class="{
             'is-selected': selectedPlayerIds.includes(player.player_id),
-            'is-offline': !player.online
+            'is-offline': !player.online,
+            'is-perm': player.permanently_suspended
           }"
         >
-          <input
-            type="checkbox"
-            :value="player.player_id"
-            v-model="selectedPlayerIds"
-          />
+          <input type="checkbox" :value="player.player_id" v-model="selectedPlayerIds" />
           <span class="status-dot" :class="player.online ? 'dot-on' : 'dot-off'"></span>
           <span class="chip-name">{{ player.name }}</span>
-          <span class="chip-model">{{ player.product_name || 'VNNOX' }}</span>
+          <span v-if="player.permanently_suspended" class="chip-perm-badge" title="Apagada permanentemente desde Pantallas VNNOX">
+            ⛔ Permanente
+          </span>
+          <span v-else class="chip-model">{{ player.product_name || 'VNNOX' }}</span>
         </label>
       </div>
     </div>
 
-    <!-- Sección 2: Reglas automáticas basadas en espectáculos -->
+    <!-- Sección 2: Reglas automáticas (Compacta + Plegable) -->
     <div class="section-card">
       <div class="section-header-row">
-        <div>
-          <h3 class="section-title">2. Reglas de horario (en base a los espectáculos del día)</h3>
-          <p class="section-hint">Define el rango de fechas y los márgenes antes del primer pase y después del último.</p>
-        </div>
-        <div class="preset-buttons">
-          <button type="button" class="btn-preset" @click="setDatePreset(7)">Próximos 7 días</button>
-          <button type="button" class="btn-preset" @click="setDatePreset(14)">Próximos 14 días</button>
-          <button type="button" class="btn-preset" @click="setDatePreset(30)">Próximos 30 días</button>
-        </div>
-      </div>
-
-      <div class="rules-grid">
-        <!-- Rango de fechas -->
-        <div class="rule-box">
-          <span class="rule-label">📆 Rango de fechas</span>
-          <div class="date-pair">
-            <label class="field-inline">
-              <span>Desde</span>
-              <input type="date" v-model="startDate" @change="loadPreview" class="input-clean" />
-            </label>
-            <label class="field-inline">
-              <span>Hasta</span>
-              <input type="date" v-model="endDate" @change="loadPreview" class="input-clean" />
-            </label>
+        <div class="rules-summary-head">
+          <h3 class="section-title">2. Reglas de cálculo automático</h3>
+          <div class="rules-summary-pills">
+            <span class="rs-pill rs-open">
+              🟢 {{ rules.open_mode === 'before_first_show'
+                ? `${rules.open_before_minutes}m antes 1er show (mín. ${rules.min_open_time})`
+                : `Fija ${rules.open_fixed_time}` }}
+            </span>
+            <span class="rs-pill rs-close">
+              🌙 {{ rules.close_mode === 'after_last_show'
+                ? `${rules.close_after_minutes}m tras último show`
+                : `Fija ${rules.close_fixed_time}` }}
+            </span>
+            <span class="rs-pill rs-auto">
+              🤖 Renovación: {{ rules.auto_sync_enabled ? rules.auto_sync_time : 'Pausada' }}
+            </span>
           </div>
         </div>
 
-        <!-- Regla de Encendido -->
+        <button type="button" class="btn-toggle-rules" @click="showRulesEditor = !showRulesEditor">
+          {{ showRulesEditor ? '▲ Ocultar reglas' : '⚙️ Cambiar reglas' }}
+        </button>
+      </div>
+
+      <div v-if="showRulesEditor" class="rules-grid">
+        <!-- Encendido -->
         <div class="rule-box">
-          <span class="rule-label">🟢 Encendido (Normal / OPEN)</span>
+          <span class="rule-label">🟢 Hora de Encendido (Normal)</span>
           <div class="radio-stack">
             <label class="radio-line">
               <input type="radio" value="before_first_show" v-model="rules.open_mode" @change="loadPreview" />
@@ -170,9 +216,9 @@
           </div>
         </div>
 
-        <!-- Regla de Suspensión -->
+        <!-- Suspensión -->
         <div class="rule-box">
-          <span class="rule-label">🌙 Suspensión (Apagado / CLOSE)</span>
+          <span class="rule-label">🌙 Hora de Suspensión (Apagado)</span>
           <div class="radio-stack">
             <label class="radio-line">
               <input type="radio" value="after_last_show" v-model="rules.close_mode" @change="loadPreview" />
@@ -186,7 +232,7 @@
                 :disabled="rules.close_mode !== 'after_last_show'"
                 @change="loadPreview"
               />
-              <span>min tras finalizar último show</span>
+              <span>min tras el último show</span>
             </label>
             <label class="radio-line">
               <input type="radio" value="fixed" v-model="rules.close_mode" @change="loadPreview" />
@@ -201,7 +247,7 @@
             </label>
             <label class="checkbox-line">
               <input type="checkbox" v-model="rules.suspend_closed_days" />
-              <span>Días sin espectáculos: suspender a las</span>
+              <span>Días cerrados: suspender a las</span>
               <input
                 type="time"
                 v-model="rules.closed_day_suspend_time"
@@ -211,50 +257,94 @@
             </label>
           </div>
         </div>
+
+        <!-- Renovación automática -->
+        <div class="rule-box">
+          <span class="rule-label">🤖 Renovación diaria automática</span>
+          <div class="radio-stack">
+            <label class="checkbox-line">
+              <input type="checkbox" v-model="rules.auto_sync_enabled" />
+              <span>Renovar automáticamente cada madrugada</span>
+            </label>
+            <label class="sub-line">
+              <span>Hora de renovación:</span>
+              <input
+                type="time"
+                v-model="rules.auto_sync_time"
+                class="input-clean"
+                :disabled="!rules.auto_sync_enabled"
+              />
+            </label>
+            <span class="rule-help">
+              Cada día a esta hora, ShowsTrack envía a VNNOX los próximos 7 días actualizados.
+            </span>
+          </div>
+        </div>
       </div>
     </div>
 
     <!-- Sección 3: Calendario día a día -->
-    <div class="section-card calendar-card">
+    <div class="section-card">
       <div class="section-header-row">
         <div>
-          <h3 class="section-title">3. Programación día a día ({{ days.length }} días)</h3>
+          <h3 class="section-title">3. Calendario de Encendido y Apagado</h3>
           <p class="section-hint">
-            Los días con espectáculos se activan automáticamente. Puedes marcar/desmarcar cualquier día o ajustar sus horas a mano.
+            Puedes activar/desactivar cualquier día o ajustar sus horas a mano. Los primeros 7 días (<strong>VNNOX 7d</strong>) son los que se envían ahora.
           </p>
         </div>
 
-        <div class="calendar-summary">
-          <span class="sum-pill pill-green">🟢 {{ activeDaysCount }} activos</span>
-          <span class="sum-pill pill-gray">🌙 {{ closedDaysCount }} cerrados</span>
-          <button type="button" class="btn-preset" @click="resetAllManualOverrides" v-if="manualOverridesCount > 0">
-            ↩ Restaurar automáticos ({{ manualOverridesCount }})
+        <div class="calendar-toolbar">
+          <div class="date-range-inline">
+            <input type="date" v-model="startDate" @change="loadPreview" class="input-clean" />
+            <span class="sep">➔</span>
+            <input type="date" v-model="endDate" @change="loadPreview" class="input-clean" />
+          </div>
+
+          <div class="preset-group">
+            <button type="button" class="btn-preset" @click="setDatePreset(7)">7d</button>
+            <button type="button" class="btn-preset" @click="setDatePreset(14)">14d</button>
+            <button type="button" class="btn-preset" @click="setDatePreset(30)">30d</button>
+          </div>
+
+          <label class="filter-open-only">
+            <input type="checkbox" v-model="onlyOpenDays" />
+            <span>Solo abiertos</span>
+          </label>
+
+          <button
+            v-if="manualOverridesCount > 0"
+            type="button"
+            class="btn-preset"
+            @click="resetAllManualOverrides"
+          >
+            ↩ Restaurar ({{ manualOverridesCount }})
           </button>
+
           <button type="button" class="btn-preset" @click="loadPreview" :disabled="isLoadingPreview">
-            {{ isLoadingPreview ? '⏳...' : '🔄 Recalcular' }}
+            {{ isLoadingPreview ? '⏳' : '🔄' }}
           </button>
         </div>
       </div>
 
       <div v-if="isLoadingPreview && days.length === 0" class="state-box">
-        ⏳ Calculando horarios según los espectáculos en base de datos...
+        ⏳ Consultando espectáculos en la API de Puy du Fou España...
       </div>
 
       <div v-else class="table-wrapper">
         <table class="schedule-table">
           <thead>
             <tr>
-              <th class="col-active">Activa</th>
+              <th class="col-active">Estado</th>
               <th class="col-date">Fecha</th>
               <th class="col-shows">Espectáculos del día</th>
               <th class="col-time">🟢 Encender</th>
               <th class="col-time">🌙 Suspender</th>
-              <th class="col-origin">Origen</th>
+              <th class="col-origin">Modo</th>
             </tr>
           </thead>
           <tbody>
             <tr
-              v-for="day in days"
+              v-for="day in visibleDays"
               :key="day.date"
               :class="{
                 'row-today': day.is_today,
@@ -262,12 +352,10 @@
               }"
             >
               <td class="col-active">
-                <input
-                  type="checkbox"
-                  v-model="day.active"
-                  @change="markDayManual(day)"
-                  class="row-checkbox"
-                />
+                <label class="mini-switch" :title="day.active ? 'Día activo (clic para marcar cerrado)' : 'Día cerrado (clic para activar)'">
+                  <input type="checkbox" v-model="day.active" @change="markDayManual(day)" />
+                  <span class="mini-slider"></span>
+                </label>
               </td>
 
               <td class="col-date">
@@ -275,6 +363,9 @@
                   <span class="weekday-text">{{ day.weekday_name }}</span>
                   <span class="date-text">{{ formatDateShort(day.date) }}</span>
                   <span v-if="day.is_today" class="today-badge">HOY</span>
+                  <span v-if="isInNext7Days(day.date)" class="vnnox7-badge" title="Incluido en la sincronización de 7 días con VNNOX">
+                    VNNOX 7d
+                  </span>
                 </div>
               </td>
 
@@ -282,12 +373,12 @@
                 <div v-if="day.has_shows" class="shows-info">
                   <span class="shows-count-pill">🎭 {{ day.events_count }} pases</span>
                   <span class="shows-span">
-                    1º <strong>{{ day.first_show_time }}</strong> ({{ day.first_show_name }})
-                    ➔ Últ. fin <strong>{{ day.last_show_end_time }}</strong> ({{ day.last_show_name }})
+                    <strong>{{ day.first_show_time }}</strong> – <strong>{{ day.last_show_end_time }}</strong>
+                    <span class="shows-names">({{ day.first_show_name }} ➔ {{ day.last_show_name }})</span>
                   </span>
                 </div>
                 <div v-else class="no-shows-info">
-                  🔒 Sin espectáculos programados (Parque cerrado)
+                  🔒 Sin espectáculos (Parque cerrado)
                 </div>
               </td>
 
@@ -348,7 +439,7 @@
 
         <div class="modal-body">
           <p class="modal-desc">
-            Se guardará el calendario completo en ShowsTrack y se enviarán a VNNOX <strong>{{ weeklyGroupedRules.length }} reglas agrupadas</strong> para los próximos 7 días (sobrescribiendo las reglas anteriores):
+            Se guardará el calendario completo en ShowsTrack y se enviarán a VNNOX <strong>{{ weeklyGroupedRules.length }} reglas agrupadas</strong> para los próximos 7 días:
           </p>
 
           <div class="today-rules-box">
@@ -367,7 +458,7 @@
 
           <p class="modal-note">
             {{ rules.auto_sync_enabled
-              ? `Cada madrugada a las ${rules.auto_sync_time} ShowsTrack renovará automáticamente la ventana de los próximos 7 días en VNNOX.`
+              ? `Cada madrugada a las ${rules.auto_sync_time} ShowsTrack renovará automáticamente la ventana de 7 días en VNNOX.`
               : 'La renovación automática diaria está pausada.' }}
           </p>
         </div>
@@ -396,6 +487,7 @@ interface VnnoxPlayer {
   name: string
   product_name: string
   online: boolean
+  permanently_suspended?: boolean
 }
 
 interface PreviewDay {
@@ -431,6 +523,8 @@ const isLoadingPreview = ref(false)
 const isSaving = ref(false)
 const isApplying = ref(false)
 const showApplyModal = ref(false)
+const showRulesEditor = ref(false)
+const onlyOpenDays = ref(false)
 
 const toIsoDate = (d: Date) => {
   const y = d.getFullYear()
@@ -480,6 +574,10 @@ const activeDaysCount = computed(() => days.value.filter(d => d.active).length)
 const closedDaysCount = computed(() => days.value.filter(d => !d.active).length)
 const manualOverridesCount = computed(() => days.value.filter(d => d.is_manual).length)
 
+const visibleDays = computed(() =>
+  onlyOpenDays.value ? days.value.filter(d => d.active) : days.value
+)
+
 const WEEKDAY_SHORT: Record<number, string> = {
   0: 'Lun',
   1: 'Mar',
@@ -490,11 +588,13 @@ const WEEKDAY_SHORT: Record<number, string> = {
   6: 'Dom'
 }
 
-// Próximos 7 días a partir de hoy (o los primeros 7 de la tabla si el rango es otro)
 const nextSevenDays = computed(() => {
   const fromToday = days.value.filter(d => d.date >= todayIso).slice(0, 7)
   return fromToday.length > 0 ? fromToday : days.value.slice(0, 7)
 })
+
+const nextSevenDateSet = computed(() => new Set(nextSevenDays.value.map(d => d.date)))
+const isInNext7Days = (dateStr: string) => nextSevenDateSet.value.has(dateStr)
 
 const weeklyGroupedRules = computed(() => {
   const groups = new Map<string, { status: 'OPEN' | 'CLOSE'; time: string; weekdays: number[] }>()
@@ -549,12 +649,6 @@ const lastAppliedText = computed(() => {
   }
 })
 
-const lastAppliedDetail = computed(() => {
-  if (!lastAppliedSummary.value) return ''
-  const s = lastAppliedSummary.value
-  return `Por ${lastAppliedBy.value || 'operador'} · ${s.schedules_count} reglas · ${s.success_count} OK / ${s.fail_count} fallo`
-})
-
 const formatDateShort = (iso: string) => {
   if (!iso) return ''
   const [y, m, d] = iso.split('-')
@@ -562,7 +656,7 @@ const formatDateShort = (iso: string) => {
 }
 
 const selectOnlinePlayers = () => {
-  selectedPlayerIds.value = players.value.filter(p => p.online).map(p => p.player_id)
+  selectedPlayerIds.value = players.value.filter(p => p.online && !p.permanently_suspended).map(p => p.player_id)
 }
 
 const selectAllPlayers = () => {
@@ -685,7 +779,6 @@ const loadPreview = async () => {
     const data = await resp.json()
     const serverDays: PreviewDay[] = data.days || []
 
-    // Aplicar overrides locales no guardados aún
     days.value = serverDays.map(d => {
       const localOv = dayOverrides.value[d.date]
       if (localOv) {
@@ -925,6 +1018,12 @@ const executeApplyToVnnox = async () => {
       lastAppliedBy.value = result.plan.last_applied_by || null
       lastAppliedSummary.value = result.plan.last_applied_summary || null
     }
+    // Actualizar estado permanently_suspended en la lista local
+    const syncedSet = new Set(selectedPlayerIds.value)
+    players.value.forEach(p => {
+      if (syncedSet.has(p.player_id)) p.permanently_suspended = false
+    })
+
     showApplyModal.value = false
     showSuccessToast(result.message || '🚀 Plan programado correctamente en VNNOX')
   } catch (err: any) {
@@ -937,7 +1036,6 @@ const executeApplyToVnnox = async () => {
 
 onMounted(async () => {
   await Promise.all([loadPlayers(), loadSavedPlan()])
-  // Si no había pantallas guardadas, preseleccionar las que estén en línea
   if (selectedPlayerIds.value.length === 0 && players.value.length > 0) {
     selectOnlinePlayers()
   }
@@ -949,8 +1047,8 @@ onMounted(async () => {
 .vnnox-schedule-planner {
   display: flex;
   flex-direction: column;
-  gap: 1rem;
-  padding: 1.25rem;
+  gap: 0.9rem;
+  padding: 1.15rem 1.25rem;
   background-color: #f1f5f9;
   height: 100%;
   overflow-y: auto;
@@ -963,7 +1061,7 @@ onMounted(async () => {
   flex-wrap: wrap;
   gap: 0.75rem;
   background: white;
-  padding: 1rem 1.25rem;
+  padding: 0.9rem 1.25rem;
   border-radius: 0.75rem;
   border: 1px solid #e2e8f0;
 }
@@ -977,7 +1075,7 @@ onMounted(async () => {
 
 .planner-title {
   margin: 0;
-  font-size: 1.125rem;
+  font-size: 1.15rem;
   font-weight: 800;
   color: #0f172a;
 }
@@ -993,7 +1091,7 @@ onMounted(async () => {
 }
 
 .planner-subtitle {
-  margin: 0.25rem 0 0;
+  margin: 0.2rem 0 0;
   font-size: 0.8125rem;
   color: #64748b;
 }
@@ -1005,16 +1103,6 @@ onMounted(async () => {
   gap: 0.5rem;
 }
 
-.last-sync-pill {
-  font-size: 0.75rem;
-  font-weight: 700;
-  color: #065f46;
-  background: #ecfdf5;
-  border: 1px solid #a7f3d0;
-  padding: 0.35rem 0.65rem;
-  border-radius: 9999px;
-}
-
 .btn-primary {
   padding: 0.5rem 1rem;
   border-radius: 0.5rem;
@@ -1022,9 +1110,8 @@ onMounted(async () => {
   background: #2563eb;
   color: white;
   font-size: 0.8125rem;
-  font-weight: 700;
+  font-weight: 800;
   cursor: pointer;
-  transition: background 0.15s;
 }
 
 .btn-primary:hover:not(:disabled) {
@@ -1037,7 +1124,7 @@ onMounted(async () => {
 }
 
 .btn-secondary {
-  padding: 0.5rem 0.9rem;
+  padding: 0.5rem 0.85rem;
   border-radius: 0.5rem;
   border: 1px solid #cbd5e1;
   background: white;
@@ -1061,110 +1148,176 @@ onMounted(async () => {
   background: #fee2e2;
 }
 
-/* Auto-sync banner */
-.autosync-banner {
+/* KPI Strip */
+.summary-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 0.65rem;
+}
+
+.kpi-card {
+  background: white;
+  border: 1px solid #e2e8f0;
+  border-radius: 0.65rem;
+  padding: 0.7rem 0.9rem;
   display: flex;
-  justify-content: space-between;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 0.75rem;
-  background: #ecfdf5;
-  border: 1px solid #a7f3d0;
-  border-left: 4px solid #16a34a;
-  border-radius: 0.625rem;
-  padding: 0.75rem 1.125rem;
+  gap: 0.65rem;
 }
 
-.autosync-banner.is-paused {
-  background: #f8fafc;
-  border-color: #cbd5e1;
-  border-left-color: #64748b;
+.kpi-icon {
+  font-size: 1.35rem;
 }
 
-.autosync-toggle {
-  display: inline-flex;
+.kpi-body {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.kpi-value {
+  font-size: 0.95rem;
+  font-weight: 800;
+  color: #0f172a;
+}
+
+.kpi-label {
+  font-size: 0.72rem;
+  color: #64748b;
+  font-weight: 600;
+}
+
+.kpi-autosync {
+  border-left: 4px solid #94a3b8;
+}
+
+.kpi-autosync.is-on {
+  background: #f0fdf4;
+  border-color: #bbf7d0;
+  border-left-color: #16a34a;
+}
+
+.autosync-switch-row {
+  display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: 0.6rem;
   cursor: pointer;
+  width: 100%;
 }
 
-.autosync-toggle input {
+.switch-input {
   width: 1.05rem;
   height: 1.05rem;
   accent-color: #16a34a;
 }
 
-.autosync-title {
-  font-size: 0.875rem;
-  font-weight: 800;
-  color: #065f46;
-}
-
-.autosync-banner.is-paused .autosync-title {
-  color: #475569;
-}
-
-.autosync-meta {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 0.45rem;
-  font-size: 0.8125rem;
-  color: #334155;
-}
-
-.today-rules-box {
+/* Weekly preview card */
+.weekly-preview-card {
+  background: white;
+  border: 1px solid #bfdbfe;
+  border-left: 4px solid #2563eb;
+  border-radius: 0.75rem;
+  padding: 0.85rem 1.1rem;
   display: flex;
   flex-direction: column;
-  gap: 0.45rem;
-  background: #f8fafc;
-  border: 1px solid #e2e8f0;
-  border-radius: 0.5rem;
-  padding: 0.75rem;
+  gap: 0.65rem;
 }
 
-.today-rule-row {
+.wp-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  font-size: 0.875rem;
+  flex-wrap: wrap;
+  gap: 0.5rem;
 }
 
-.rule-badge {
-  font-size: 0.78125rem;
-  font-weight: 700;
-  padding: 0.2rem 0.55rem;
+.wp-title-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+}
+
+.wp-title {
+  font-size: 0.875rem;
+  font-weight: 800;
+  color: #1e3a8a;
+}
+
+.wp-sub {
+  font-size: 0.75rem;
+  color: #64748b;
+}
+
+.wp-count {
+  font-size: 0.72rem;
+  font-weight: 800;
+  background: #eff6ff;
+  color: #1d4ed8;
+  padding: 0.2rem 0.6rem;
   border-radius: 9999px;
 }
 
-.rb-open {
-  background: #dcfce7;
+.wp-chips-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.wp-rule-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.32rem 0.65rem;
+  border-radius: 0.5rem;
+  font-size: 0.78125rem;
+  border: 1px solid #e2e8f0;
+}
+
+.wprc-open {
+  background: #f0fdf4;
+  border-color: #bbf7d0;
   color: #166534;
 }
 
-.rb-close {
-  background: #fee2e2;
-  color: #991b1b;
+.wprc-close {
+  background: #f8fafc;
+  border-color: #cbd5e1;
+  color: #334155;
 }
 
-.rule-days-pill {
-  font-size: 0.75rem;
+.wprc-status {
   font-weight: 700;
-  color: #1e40af;
-  background: #dbeafe;
-  padding: 0.15rem 0.5rem;
-  border-radius: 0.375rem;
 }
 
-/* Cards */
+.wprc-time {
+  font-weight: 800;
+  color: #0f172a;
+}
+
+.wprc-days {
+  font-size: 0.72rem;
+  font-weight: 700;
+  background: white;
+  border: 1px solid #cbd5e1;
+  padding: 0.1rem 0.4rem;
+  border-radius: 0.3rem;
+  color: #1e40af;
+}
+
+.wp-empty {
+  font-size: 0.8125rem;
+  color: #64748b;
+}
+
+/* Section cards */
 .section-card {
   background: white;
   border-radius: 0.75rem;
   border: 1px solid #e2e8f0;
-  padding: 1rem 1.25rem;
+  padding: 0.9rem 1.15rem;
   display: flex;
   flex-direction: column;
-  gap: 0.875rem;
+  gap: 0.75rem;
 }
 
 .section-header-row {
@@ -1172,7 +1325,7 @@ onMounted(async () => {
   justify-content: space-between;
   align-items: center;
   flex-wrap: wrap;
-  gap: 0.75rem;
+  gap: 0.65rem;
 }
 
 .section-title {
@@ -1190,47 +1343,47 @@ onMounted(async () => {
 
 .quick-links {
   display: flex;
-  align-items: center;
-  gap: 0.5rem;
+  gap: 0.4rem;
+  flex-wrap: wrap;
 }
 
-.btn-link {
-  background: none;
-  border: none;
-  color: #2563eb;
-  font-size: 0.8125rem;
+.btn-chip-action {
+  padding: 0.3rem 0.65rem;
+  border-radius: 9999px;
+  border: 1px solid #cbd5e1;
+  background: #f8fafc;
+  color: #334155;
+  font-size: 0.75rem;
   font-weight: 700;
   cursor: pointer;
-  padding: 0;
 }
 
-.btn-link:disabled {
-  color: #94a3b8;
+.btn-chip-action:hover:not(:disabled) {
+  background: #e2e8f0;
+}
+
+.btn-chip-action:disabled {
+  opacity: 0.45;
   cursor: not-allowed;
-}
-
-.sep {
-  color: #cbd5e1;
 }
 
 /* Player chips */
 .players-chips-grid {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
+  gap: 0.45rem;
 }
 
 .player-chip {
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
-  padding: 0.4rem 0.7rem;
+  padding: 0.38rem 0.65rem;
   border-radius: 0.5rem;
   border: 1px solid #cbd5e1;
   background: #f8fafc;
   cursor: pointer;
   font-size: 0.8125rem;
-  transition: all 0.15s;
 }
 
 .player-chip.is-selected {
@@ -1239,7 +1392,12 @@ onMounted(async () => {
 }
 
 .player-chip.is-offline {
-  opacity: 0.7;
+  opacity: 0.65;
+}
+
+.player-chip.is-perm {
+  border-color: #fca5a5;
+  background: #fef2f2;
 }
 
 .status-dot {
@@ -1266,64 +1424,87 @@ onMounted(async () => {
   color: #64748b;
 }
 
-/* Rules grid */
-.preset-buttons {
-  display: flex;
-  gap: 0.4rem;
-  flex-wrap: wrap;
+.chip-perm-badge {
+  font-size: 0.68rem;
+  font-weight: 800;
+  color: #991b1b;
+  background: #fee2e2;
+  padding: 0.1rem 0.35rem;
+  border-radius: 0.25rem;
 }
 
-.btn-preset {
-  padding: 0.35rem 0.65rem;
-  border-radius: 0.375rem;
+/* Rules summary + collapsible editor */
+.rules-summary-head {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.rules-summary-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.rs-pill {
+  font-size: 0.75rem;
+  font-weight: 700;
+  padding: 0.2rem 0.55rem;
+  border-radius: 9999px;
+}
+
+.rs-open {
+  background: #ecfdf5;
+  color: #065f46;
+}
+
+.rs-close {
+  background: #fffbeb;
+  color: #92400e;
+}
+
+.rs-auto {
+  background: #eff6ff;
+  color: #1e40af;
+}
+
+.btn-toggle-rules {
+  padding: 0.4rem 0.8rem;
+  border-radius: 0.5rem;
   border: 1px solid #cbd5e1;
   background: #f8fafc;
-  color: #334155;
-  font-size: 0.75rem;
+  color: #1e293b;
+  font-size: 0.78125rem;
   font-weight: 700;
   cursor: pointer;
 }
 
-.btn-preset:hover {
+.btn-toggle-rules:hover {
   background: #e2e8f0;
 }
 
 .rules-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(270px, 1fr));
   gap: 0.75rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid #f1f5f9;
 }
 
 .rule-box {
   background: #f8fafc;
   border: 1px solid #e2e8f0;
-  border-radius: 0.625rem;
-  padding: 0.75rem 0.9rem;
+  border-radius: 0.6rem;
+  padding: 0.75rem 0.85rem;
   display: flex;
   flex-direction: column;
-  gap: 0.55rem;
+  gap: 0.5rem;
 }
 
 .rule-label {
-  font-size: 0.75rem;
+  font-size: 0.72rem;
   font-weight: 800;
   text-transform: uppercase;
-  color: #475569;
-  letter-spacing: 0.025em;
-}
-
-.date-pair {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.6rem;
-}
-
-.field-inline {
-  display: flex;
-  flex-direction: column;
-  gap: 0.2rem;
-  font-size: 0.75rem;
-  font-weight: 600;
   color: #475569;
 }
 
@@ -1346,9 +1527,15 @@ onMounted(async () => {
 }
 
 .sub-line {
-  padding-left: 1.35rem;
+  padding-left: 1.25rem;
   font-size: 0.75rem;
   color: #475569;
+}
+
+.rule-help {
+  font-size: 0.72rem;
+  color: #64748b;
+  font-style: italic;
 }
 
 .input-clean,
@@ -1363,40 +1550,56 @@ onMounted(async () => {
 }
 
 .input-num {
-  width: 3.75rem;
+  width: 3.6rem;
 }
 
-.input-clean:disabled,
-.input-num:disabled {
-  background: #f1f5f9;
-  color: #94a3b8;
-}
-
-/* Table */
-.calendar-summary {
+/* Calendar toolbar & table */
+.calendar-toolbar {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 0.45rem;
+  gap: 0.5rem;
 }
 
-.sum-pill {
+.date-range-inline {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.sep {
+  color: #94a3b8;
+  font-weight: 700;
+}
+
+.preset-group {
+  display: flex;
+  gap: 0.25rem;
+}
+
+.btn-preset {
+  padding: 0.3rem 0.55rem;
+  border-radius: 0.375rem;
+  border: 1px solid #cbd5e1;
+  background: #f8fafc;
+  color: #334155;
   font-size: 0.75rem;
   font-weight: 700;
-  padding: 0.25rem 0.6rem;
-  border-radius: 9999px;
+  cursor: pointer;
 }
 
-.pill-green {
-  background: #ecfdf5;
-  color: #065f46;
-  border: 1px solid #a7f3d0;
+.btn-preset:hover {
+  background: #e2e8f0;
 }
 
-.pill-gray {
-  background: #f1f5f9;
-  color: #475569;
-  border: 1px solid #cbd5e1;
+.filter-open-only {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.78125rem;
+  font-weight: 600;
+  color: #334155;
+  cursor: pointer;
 }
 
 .table-wrapper {
@@ -1418,12 +1621,12 @@ onMounted(async () => {
   font-weight: 800;
   text-transform: uppercase;
   text-align: left;
-  padding: 0.65rem 0.75rem;
+  padding: 0.6rem 0.75rem;
   border-bottom: 1px solid #e2e8f0;
 }
 
 .schedule-table td {
-  padding: 0.6rem 0.75rem;
+  padding: 0.55rem 0.75rem;
   border-bottom: 1px solid #f1f5f9;
   vertical-align: middle;
 }
@@ -1437,17 +1640,53 @@ onMounted(async () => {
   color: #64748b;
 }
 
-.row-checkbox {
-  width: 1rem;
-  height: 1rem;
-  accent-color: #2563eb;
+/* Mini toggle switch */
+.mini-switch {
+  position: relative;
+  display: inline-block;
+  width: 34px;
+  height: 19px;
+}
+
+.mini-switch input {
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+
+.mini-slider {
+  position: absolute;
   cursor: pointer;
+  inset: 0;
+  background-color: #cbd5e1;
+  transition: 0.2s;
+  border-radius: 9999px;
+}
+
+.mini-slider:before {
+  position: absolute;
+  content: '';
+  height: 13px;
+  width: 13px;
+  left: 3px;
+  bottom: 3px;
+  background-color: white;
+  transition: 0.2s;
+  border-radius: 50%;
+}
+
+.mini-switch input:checked + .mini-slider {
+  background-color: #16a34a;
+}
+
+.mini-switch input:checked + .mini-slider:before {
+  transform: translateX(15px);
 }
 
 .date-cell {
   display: flex;
   align-items: center;
-  gap: 0.4rem;
+  gap: 0.35rem;
   white-space: nowrap;
 }
 
@@ -1469,11 +1708,20 @@ onMounted(async () => {
   border-radius: 9999px;
 }
 
+.vnnox7-badge {
+  font-size: 0.625rem;
+  font-weight: 800;
+  background: #dbeafe;
+  color: #1e40af;
+  padding: 0.1rem 0.4rem;
+  border-radius: 9999px;
+}
+
 .shows-info {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 0.45rem;
+  gap: 0.4rem;
 }
 
 .shows-count-pill {
@@ -1487,8 +1735,13 @@ onMounted(async () => {
 }
 
 .shows-span {
-  color: #334155;
+  color: #1e293b;
   font-size: 0.78125rem;
+}
+
+.shows-names {
+  color: #64748b;
+  font-size: 0.75rem;
 }
 
 .no-shows-info {
@@ -1498,7 +1751,7 @@ onMounted(async () => {
 }
 
 .table-time-input {
-  padding: 0.25rem 0.45rem;
+  padding: 0.22rem 0.45rem;
   border: 1px solid #cbd5e1;
   border-radius: 0.375rem;
   font-size: 0.8125rem;
@@ -1611,7 +1864,7 @@ onMounted(async () => {
   padding: 1.125rem 1.25rem;
   display: flex;
   flex-direction: column;
-  gap: 0.875rem;
+  gap: 0.85rem;
 }
 
 .modal-desc {
@@ -1620,32 +1873,47 @@ onMounted(async () => {
   color: #1e293b;
 }
 
-.modal-summary-grid {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 0.5rem;
-}
-
-.ms-item {
+.today-rules-box {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
   background: #f8fafc;
   border: 1px solid #e2e8f0;
   border-radius: 0.5rem;
-  padding: 0.5rem;
-  text-align: center;
+  padding: 0.75rem;
+}
+
+.today-rule-row {
   display: flex;
-  flex-direction: column;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.875rem;
 }
 
-.ms-val {
-  font-size: 1.125rem;
-  font-weight: 800;
-  color: #1d4ed8;
+.rule-badge {
+  font-size: 0.78125rem;
+  font-weight: 700;
+  padding: 0.2rem 0.55rem;
+  border-radius: 9999px;
 }
 
-.ms-lbl {
-  font-size: 0.7rem;
-  font-weight: 600;
-  color: #64748b;
+.rb-open {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.rb-close {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.rule-days-pill {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: #1e40af;
+  background: #dbeafe;
+  padding: 0.15rem 0.5rem;
+  border-radius: 0.375rem;
 }
 
 .confirm-players-list {
