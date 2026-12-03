@@ -93,7 +93,7 @@
             />
             <span>Modo Demo</span>
           </label>
-          <span v-else class="cecom-role-note">👁️ Modo CECOM (solo mensaje y pantallas)</span>
+          <span v-else class="cecom-role-note">👁️ Modo CECOM (espectáculos, mensaje y pantallas)</span>
           
           <div class="preview-action-links">
             <a 
@@ -125,7 +125,7 @@
               :class="{ active: activeTab === 'shows' }"
               @click="activeTab = 'shows'"
             >
-              {{ authStore.isAdmin ? '🎭 Espectáculos en Vivo' : '💬 Mensaje en Pantalla' }}
+              🎭 Espectáculos en Vivo
             </button>
             <button 
               v-if="authStore.isAdmin"
@@ -151,7 +151,6 @@
         <template v-if="activeTab === 'shows'">
           <div class="shows-tab-content">
             <ShowsControlGrid 
-              v-if="authStore.isAdmin"
               :demo-mode="demoMode"
               :shows="uniqueShows"
               :is-loading="isLoadingShows"
@@ -161,12 +160,8 @@
             />
             
             <!-- Mensaje personalizado -->
-            <div class="message-section" :class="{ 'message-section-full': !authStore.isAdmin }">
+            <div class="message-section">
               <h3 class="subsection-title">💬 Mensaje Personalizado en Pantalla</h3>
-              <p v-if="!authStore.isAdmin" class="cecom-help-text">
-                Escribe aquí el mensaje que aparecerá en el pie de las pantallas LED públicas y pulsa <strong>Publicar Mensaje</strong>.
-                Para encender o suspender pantallas, entra en <strong>Pantallas VNNOX</strong> en el menú lateral.
-              </p>
               <div class="message-editor">
                 <textarea
                   v-model="customMessage"

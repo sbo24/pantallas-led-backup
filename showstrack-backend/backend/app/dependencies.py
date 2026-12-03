@@ -1,6 +1,7 @@
 """
 Dependencias de FastAPI para autenticacion y base de datos
 """
+import re
 from datetime import datetime, timedelta
 from typing import Optional, Annotated
 from fastapi import Depends, HTTPException, Request, status
@@ -117,18 +118,27 @@ async def get_current_admin_user(
     return current_user
 
 
+_CECOM_EVENT_OVERRIDE_RE = re.compile(r"^/api/admin/events/\d+/override$")
+
+
 async def require_admin_or_cecom_custom_message(
     request: Request,
     current_user: Annotated[User, Depends(get_current_active_user)],
 ) -> User:
     """
     Permite acceso total a 'admin'.
-    Para 'cecom', solo permite GET/PUT en /api/admin/config/custom-message.
+    Para 'cecom', permite:
+      - GET/PUT /api/admin/config/custom-message (mensaje personalizado)
+      - POST/DELETE /api/admin/events/{id}/override (cerrar/cancelar/revertir pases en vivo)
     """
     role_name = current_user.role.name if current_user.role else ""
     if role_name == "admin":
         return current_user
-    if role_name == "cecom" and request.url.path.rstrip("/") == "/api/admin/config/custom-message":
+    path = request.url.path.rstrip("/")
+    if role_name == "cecom" and (
+        path == "/api/admin/config/custom-message"
+        or _CECOM_EVENT_OVERRIDE_RE.match(path)
+    ):
         return current_user
     raise HTTPException(
         status_code=status.HTTP_403_FORBIDDEN,
