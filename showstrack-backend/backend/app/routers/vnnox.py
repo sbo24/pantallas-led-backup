@@ -259,6 +259,12 @@ class PermanentSuspendRequest(BaseModel):
     player_ids: List[str] = Field(..., min_length=1, description="IDs de reproductores VNNOX a apagar permanentemente")
 
 
+class NtpSyncRequest(BaseModel):
+    player_ids: List[str] = Field(..., min_length=1, description="IDs de reproductores VNNOX a sincronizar por NTP")
+    server: str = Field("es.pool.ntp.org", description="Servidor NTP (por defecto es.pool.ntp.org)")
+    enable: bool = Field(True, description="Activar sincronización NTP automática en el reproductor")
+
+
 class DayOverride(BaseModel):
     active: bool = True
     open_time: Optional[str] = None
@@ -423,6 +429,38 @@ async def permanent_suspend_vnnox_screens(
         "realtime_response": rt_result.get("vnnox_response"),
         "scheduled_response": sched_result.get("vnnox_response"),
     }
+
+
+@router.post("/sync-time")
+async def sync_vnnox_screens_time(
+    request: NtpSyncRequest,
+    current_user: Annotated[dict, Depends(get_current_active_user)] = None,
+):
+    """
+    Activa y fuerza la sincronización horaria NTP (es.pool.ntp.org) en las pantallas seleccionadas.
+    """
+    username = _extract_username(current_user)
+    logger.info(
+        "[VNNOX] Usuario '%s' solicitó sincronización NTP (%s) para %d pantalla(s)",
+        username,
+        request.server,
+        len(request.player_ids),
+    )
+    try:
+        result = await VnnoxService.sync_ntp_time(
+            player_ids=request.player_ids,
+            server=request.server,
+            enable=request.enable,
+        )
+        return {
+            "success": True,
+            "message": f"Sincronización horaria NTP ({request.server}) enviada a {len(request.player_ids)} pantalla(s).",
+            **result,
+        }
+    except VnnoxConfigError as exc:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc))
+    except VnnoxApiError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=str(exc))
 
 
 @router.get("/schedule-plan")
@@ -912,6 +950,15 @@ async def vnnox_daily_sync_loop():
                             now_hhmm,
                         )
                         await sync_weekly_plan_to_vnnox(db, triggered_by="auto-scheduler")
+                        try:
+                            await VnnoxService.sync_ntp_time(
+                                player_ids=plan.get("player_ids") or [],
+                                server="es.pool.ntp.org",
+                                enable=True,
+                            )
+                            logger.info("[VNNOX Scheduler] Sincronización horaria NTP diaria enviada correctamente.")
+                        except Exception as ntp_exc:
+                            logger.warning("[VNNOX Scheduler] No se pudo enviar sincronización NTP diaria: %s", ntp_exc)
         except Exception as exc:
             logger.error("[VNNOX Scheduler] Error en ciclo automático: %s", exc)
 

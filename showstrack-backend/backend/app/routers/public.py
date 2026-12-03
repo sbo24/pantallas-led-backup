@@ -429,6 +429,30 @@ async def get_public_slides_config(
         }
 
 
+@router.get("/time")
+async def get_public_server_time(response: Response):
+    """
+    Devuelve la hora oficial del servidor en zona horaria Europe/Madrid
+    para mantener sincronizado el reloj y el rotador de las pantallas públicas LED.
+    """
+    response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate"
+    response.headers["Pragma"] = "no-cache"
+    response.headers["Expires"] = "0"
+
+    madrid_now = datetime.now(ZoneInfo("Europe/Madrid"))
+    # JS getDay(): 0=Domingo, 1=Lunes..6=Sábado
+    weekday_js = (madrid_now.weekday() + 1) % 7
+    return {
+        "timestamp_ms": int(madrid_now.timestamp() * 1000),
+        "iso": madrid_now.isoformat(),
+        "date": madrid_now.strftime("%Y-%m-%d"),
+        "time": madrid_now.strftime("%H:%M:%S"),
+        "hhmm": madrid_now.strftime("%H:%M"),
+        "weekday_js": weekday_js,
+        "timezone": "Europe/Madrid",
+    }
+
+
 def get_status_color(status: str) -> str:
     """Obtener color para estado de evento"""
     color_map = {

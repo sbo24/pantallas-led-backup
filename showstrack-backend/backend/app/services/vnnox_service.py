@@ -285,3 +285,61 @@ class VnnoxService:
             "requested_player_ids": player_ids,
             "vnnox_response": resp_data,
         }
+
+    @classmethod
+    async def sync_ntp_time(
+        cls,
+        player_ids: List[str],
+        server: str = "es.pool.ntp.org",
+        enable: bool = True,
+    ) -> Dict[str, Any]:
+        """
+        Activa y fuerza la sincronización horaria NTP en las pantallas LED mediante
+        /v2/player/real-time-control/ntp.
+        """
+        if not player_ids:
+            raise VnnoxApiError("Debes seleccionar al menos una pantalla.", status_code=400)
+
+        cfg = cls._get_config()
+        headers = cls._build_headers()
+        url = f"{cfg['base_url']}/v2/player/real-time-control/ntp"
+        payload = {
+            "playerIds": player_ids,
+            "server": server,
+            "enable": enable,
+        }
+
+        try:
+            async with httpx.AsyncClient(timeout=cls.DEFAULT_TIMEOUT) as client:
+                response = await client.post(url, json=payload, headers=headers)
+        except httpx.RequestError as exc:
+            logger.error("Error de red enviando sincronización NTP a VNNOX: %s", exc)
+            raise VnnoxApiError(f"No se pudo conectar con VNNOX: {exc}", status_code=502)
+
+        try:
+            resp_data = response.json()
+        except Exception:
+            resp_data = {"raw": response.text}
+
+        if response.status_code != 200:
+            logger.error("VNNOX NTP sync devolvió HTTP %s: %s", response.status_code, resp_data)
+            vnnox_err = resp_data.get("error", {}) if isinstance(resp_data, dict) else {}
+            err_msg = vnnox_err.get("message", "") or f"HTTP {response.status_code}"
+            raise VnnoxApiError(
+                f"VNNOX rechazó la sincronización NTP ({err_msg})",
+                status_code=403 if response.status_code == 403 else 502,
+                details=resp_data,
+            )
+
+        logger.info(
+            "Sincronización NTP (%s) enviada a %d pantalla(s): %s",
+            server,
+            len(player_ids),
+            resp_data,
+        )
+        return {
+            "server": server,
+            "enable": enable,
+            "requested_player_ids": player_ids,
+            "vnnox_response": resp_data,
+        }

@@ -10,6 +10,7 @@ class DisplayRotator {
         this.playlist = [];
         this.rotationTimer = null;
         this.configPollTimer = null;
+        this.serverTimeOffsetMs = 0;
 
         this.elements = {
             scheduleFrame: document.getElementById('schedule-frame'),
@@ -20,6 +21,10 @@ class DisplayRotator {
 
     async init() {
         console.log('🎬 Inicializando Rotator de Pantallas LED...');
+
+        // 0. Sincronizar hora oficial con el servidor (Europe/Madrid)
+        await this.syncServerTime();
+        setInterval(() => this.syncServerTime(), 5 * 60 * 1000);
         
         // 1. Cargar configuración inicial
         await this.loadConfig();
@@ -99,25 +104,65 @@ class DisplayRotator {
         };
     }
 
+    async syncServerTime() {
+        try {
+            const apiBase = window.CONFIG?.API_URL || 'http://localhost:8000';
+            const t0 = Date.now();
+            const res = await fetch(`${apiBase}/api/public/time`, { cache: 'no-store' });
+            const t1 = Date.now();
+            if (!res.ok) return;
+            const data = await res.json();
+            if (typeof data.timestamp_ms === 'number') {
+                const rtt = t1 - t0;
+                this.serverTimeOffsetMs = (data.timestamp_ms + Math.round(rtt / 2)) - t1;
+            }
+        } catch (err) {
+            // Mantener offset anterior o reloj local
+        }
+    }
+
+    getMadridNowParts() {
+        const synced = new Date(Date.now() + (this.serverTimeOffsetMs || 0));
+        const fmt = new Intl.DateTimeFormat('en-GB', {
+            timeZone: 'Europe/Madrid',
+            year: 'numeric',
+            month: '2-digit',
+            day: '2-digit',
+            hour: '2-digit',
+            minute: '2-digit',
+            weekday: 'short',
+            hour12: false
+        });
+        const parts = {};
+        for (const p of fmt.formatToParts(synced)) {
+            parts[p.type] = p.value;
+        }
+        const weekdayMap = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
+        const hour = parts.hour === '24' ? '00' : (parts.hour || '00');
+        const minute = parts.minute || '00';
+        return {
+            dateStr: `${parts.year}-${parts.month}-${parts.day}`,
+            hhmm: `${hour}:${minute}`,
+            dayOfWeek: weekdayMap[parts.weekday] ?? synced.getDay()
+        };
+    }
+
     isSlideActiveNow(slide) {
         if (!slide.enabled) return false;
 
-        const now = new Date();
+        const nowParts = this.getMadridNowParts();
 
         // 1. Verificación de días específicos de la semana o fechas
         const daysMode = slide.days_mode || 'all';
 
         if (daysMode === 'weekdays') {
-            const dayOfWeek = now.getDay(); // 0 = Domingo, 1 = Lunes, ..., 6 = Sábado
+            const dayOfWeek = nowParts.dayOfWeek; // 0 = Domingo, 1 = Lunes, ..., 6 = Sábado
             const activeDays = Array.isArray(slide.active_days) ? slide.active_days : [0, 1, 2, 3, 4, 5, 6];
             if (!activeDays.includes(dayOfWeek)) {
                 return false;
             }
         } else if (daysMode === 'dates') {
-            const year = now.getFullYear();
-            const month = String(now.getMonth() + 1).padStart(2, '0');
-            const day = String(now.getDate()).padStart(2, '0');
-            const todayStr = `${year}-${month}-${day}`;
+            const todayStr = nowParts.dateStr;
 
             if (slide.start_date && todayStr < slide.start_date) return false;
             if (slide.end_date && todayStr > slide.end_date) return false;
@@ -131,7 +176,7 @@ class DisplayRotator {
 
         // Soporte para horario distinto por día de la semana (ej. Iframe con horas por día)
         if (slide.per_day_hours && slide.day_schedules && typeof slide.day_schedules === 'object') {
-            const todayKey = String(now.getDay());
+            const todayKey = String(nowParts.dayOfWeek);
             const daySched = slide.day_schedules[todayKey];
             if (daySched && daySched.start_time && daySched.end_time) {
                 effectiveStart = daySched.start_time;
@@ -141,9 +186,7 @@ class DisplayRotator {
 
         if (!effectiveStart || !effectiveEnd) return true;
 
-        const currentHours = String(now.getHours()).padStart(2, '0');
-        const currentMinutes = String(now.getMinutes()).padStart(2, '0');
-        const currentTimeStr = `${currentHours}:${currentMinutes}`;
+        const currentTimeStr = nowParts.hhmm;
 
         return currentTimeStr >= effectiveStart && currentTimeStr <= effectiveEnd;
     }
@@ -159,11 +202,11 @@ class DisplayRotator {
         }
 
         if (mode === 'specific_days') {
-            const now = new Date();
+            const nowParts = this.getMadridNowParts();
 
             // 1. Verificación de días de la semana seleccionados
             if (Array.isArray(this.config.rotation_active_days)) {
-                const dayOfWeek = now.getDay(); // 0 = Domingo, 1 = Lunes, ..., 6 = Sábado
+                const dayOfWeek = nowParts.dayOfWeek; // 0 = Domingo, 1 = Lunes, ..., 6 = Sábado
                 if (!this.config.rotation_active_days.includes(dayOfWeek)) {
                     // Hoy no toca intercalar -> dejar solo el iframe fijo
                     return false;
@@ -172,9 +215,7 @@ class DisplayRotator {
 
             // 2. Verificación de horas de intercalado
             if (!this.config.rotation_all_day && this.config.rotation_start_time && this.config.rotation_end_time) {
-                const currentHours = String(now.getHours()).padStart(2, '0');
-                const currentMinutes = String(now.getMinutes()).padStart(2, '0');
-                const currentTimeStr = `${currentHours}:${currentMinutes}`;
+                const currentTimeStr = nowParts.hhmm;
                 if (currentTimeStr < this.config.rotation_start_time || currentTimeStr > this.config.rotation_end_time) {
                     // Fuera de horas de intercalado -> dejar solo el iframe fijo
                     return false;

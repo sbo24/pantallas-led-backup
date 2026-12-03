@@ -61,8 +61,14 @@ class ShowsTrackClient {
     async start() {
         console.log('🚀 ShowsTrack Client démarré');
 
-        // Start the clock
+        // Estado de sincronización de reloj con servidor (Europe/Madrid)
+        this.serverTimeOffsetMs = 0;
+        this.clockSynced = false;
+
+        // Start the clock (immediately synced with server)
+        await this.syncServerTime();
         this.startClock();
+        setInterval(() => this.syncServerTime(), 5 * 60 * 1000);
 
         // Load custom message initially (always from API)
         await this.loadCustomMessage();
@@ -74,10 +80,35 @@ class ShowsTrackClient {
         this.startUpdateCycle();
     }
 
+    async syncServerTime() {
+        try {
+            const t0 = Date.now();
+            const res = await fetch(`${CONFIG.API_URL}/api/public/time`, { cache: 'no-store' });
+            const t1 = Date.now();
+            if (!res.ok) return;
+            const data = await res.json();
+            if (typeof data.timestamp_ms === 'number') {
+                const rtt = t1 - t0;
+                const estimatedServerNow = data.timestamp_ms + Math.round(rtt / 2);
+                this.serverTimeOffsetMs = estimatedServerNow - t1;
+                this.clockSynced = true;
+            }
+        } catch (err) {
+            console.warn('⚠️ No se pudo sincronizar la hora con el servidor:', err?.message || err);
+        }
+    }
+
+    getSyncedNow() {
+        return new Date(Date.now() + (this.serverTimeOffsetMs || 0));
+    }
+
     startClock() {
         const updateClock = () => {
-            const now = new Date();
-            const timeString = now.toLocaleTimeString('es-ES', CONFIG.TIME_FORMAT);
+            const now = this.getSyncedNow();
+            const timeString = now.toLocaleTimeString('es-ES', {
+                ...CONFIG.TIME_FORMAT,
+                timeZone: 'Europe/Madrid'
+            });
             this.elements.clockHeader.textContent = timeString;
         };
 

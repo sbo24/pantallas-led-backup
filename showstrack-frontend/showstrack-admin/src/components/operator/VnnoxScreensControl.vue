@@ -91,6 +91,16 @@
             <NoSymbolIcon class="w-4 h-4" />
             <span>Apagar Permanente ({{ selectedIds.length }})</span>
           </button>
+          <button
+            type="button"
+            class="btn-power btn-sync-time inline-flex items-center gap-1.5"
+            :disabled="(selectedIds.length === 0 && onlineCount === 0) || isSyncingTime"
+            title="Sincroniza la hora de las pantallas seleccionadas (o todas las conectadas) por NTP (es.pool.ntp.org)"
+            @click="syncScreensTime"
+          >
+            <ClockIcon class="w-4 h-4" :class="{ 'animate-spin': isSyncingTime }" />
+            <span>{{ isSyncingTime ? 'Sincronizando...' : `Sincronizar Hora${selectedIds.length > 0 ? ` (${selectedIds.length})` : ''}` }}</span>
+          </button>
         </div>
       </div>
     </div>
@@ -313,7 +323,8 @@ import {
   NoSymbolIcon,
   ExclamationTriangleIcon,
   XMarkIcon,
-  TvIcon
+  TvIcon,
+  ClockIcon
 } from '@heroicons/vue/24/outline'
 
 interface VnnoxPlayer {
@@ -342,6 +353,7 @@ const onlineCount = ref(0)
 const offlineCount = ref(0)
 const isLoading = ref(false)
 const isSending = ref(false)
+const isSyncingTime = ref(false)
 const errorMessage = ref('')
 
 const searchQuery = ref('')
@@ -419,6 +431,39 @@ const selectAllOnline = () => {
 
 const clearSelection = () => {
   selectedIds.value = []
+}
+
+const syncScreensTime = async () => {
+  const targetIds = selectedIds.value.length > 0
+    ? [...selectedIds.value]
+    : players.value.filter(p => p.online).map(p => p.player_id)
+
+  if (targetIds.length === 0) {
+    showErrorToast('No hay pantallas en línea para sincronizar la hora')
+    return
+  }
+
+  isSyncingTime.value = true
+  try {
+    const res = await fetch(`${getApiBaseUrl()}/api/admin/vnnox/sync-time`, {
+      method: 'POST',
+      headers: getAuthHeaders(),
+      body: JSON.stringify({
+        player_ids: targetIds,
+        server: 'es.pool.ntp.org',
+        enable: true
+      })
+    })
+    const data = await res.json().catch(() => ({}))
+    if (!res.ok) {
+      throw new Error(data.detail || `HTTP ${res.status}`)
+    }
+    showSuccessToast(data.message || `Hora NTP sincronizada en ${targetIds.length} pantalla(s)`)
+  } catch (err: any) {
+    showErrorToast(err?.message || 'Error sincronizando hora NTP en VNNOX')
+  } finally {
+    isSyncingTime.value = false
+  }
 }
 
 const requestAction = (ids: string[], status: ControlAction) => {
@@ -718,6 +763,15 @@ onMounted(() => {
 
 .btn-perm-close:hover:not(:disabled) {
   background: #7f1d1d;
+}
+
+.btn-sync-time {
+  background: #2563eb;
+  color: white;
+}
+
+.btn-sync-time:hover:not(:disabled) {
+  background: #1d4ed8;
 }
 
 /* Screens Grid */
