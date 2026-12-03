@@ -95,7 +95,7 @@
             type="button"
             class="btn-power btn-sync-time inline-flex items-center gap-1.5"
             :disabled="(selectedIds.length === 0 && onlineCount === 0) || isSyncingTime"
-            title="Sincroniza la hora de las pantallas seleccionadas (o todas las conectadas) por NTP (es.pool.ntp.org)"
+            title="Sincroniza la hora exacta (NTP) en las pantallas seleccionadas o todas las conectadas"
             @click="syncScreensTime"
           >
             <ClockIcon class="w-4 h-4" :class="{ 'animate-spin': isSyncingTime }" />
@@ -450,7 +450,7 @@ const syncScreensTime = async () => {
       headers: getAuthHeaders(),
       body: JSON.stringify({
         player_ids: targetIds,
-        server: 'es.pool.ntp.org',
+        server: 'ntp1.aliyun.com',
         enable: true
       })
     })

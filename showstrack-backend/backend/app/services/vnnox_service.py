@@ -290,15 +290,21 @@ class VnnoxService:
     async def sync_ntp_time(
         cls,
         player_ids: List[str],
-        server: str = "es.pool.ntp.org",
+        server: str = "ntp1.aliyun.com",
         enable: bool = True,
     ) -> Dict[str, Any]:
         """
         Activa y fuerza la sincronización horaria NTP en las pantallas LED mediante
         /v2/player/real-time-control/ntp.
+        Nota: VNNOX API v2 exige 'ntp1.aliyun.com' o 'us.ntp.org.cn'.
+        NTP sincroniza en UTC universal y cada reproductor aplica su zona horaria (Europe/Madrid).
         """
         if not player_ids:
             raise VnnoxApiError("Debes seleccionar al menos una pantalla.", status_code=400)
+
+        allowed_servers = {"ntp1.aliyun.com", "us.ntp.org.cn"}
+        if server not in allowed_servers:
+            server = "ntp1.aliyun.com"
 
         cfg = cls._get_config()
         headers = cls._build_headers()

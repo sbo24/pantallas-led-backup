@@ -261,7 +261,7 @@ class PermanentSuspendRequest(BaseModel):
 
 class NtpSyncRequest(BaseModel):
     player_ids: List[str] = Field(..., min_length=1, description="IDs de reproductores VNNOX a sincronizar por NTP")
-    server: str = Field("es.pool.ntp.org", description="Servidor NTP (por defecto es.pool.ntp.org)")
+    server: str = Field("ntp1.aliyun.com", description="Servidor NTP admitido por VNNOX (ntp1.aliyun.com o us.ntp.org.cn)")
     enable: bool = Field(True, description="Activar sincronización NTP automática en el reproductor")
 
 
@@ -454,7 +454,7 @@ async def sync_vnnox_screens_time(
         )
         return {
             "success": True,
-            "message": f"Sincronización horaria NTP ({request.server}) enviada a {len(request.player_ids)} pantalla(s).",
+            "message": f"Hora sincronizada por NTP (UTC -> zona horaria España) en {len(request.player_ids)} pantalla(s).",
             **result,
         }
     except VnnoxConfigError as exc:
@@ -953,7 +953,7 @@ async def vnnox_daily_sync_loop():
                         try:
                             await VnnoxService.sync_ntp_time(
                                 player_ids=plan.get("player_ids") or [],
-                                server="es.pool.ntp.org",
+                                server="ntp1.aliyun.com",
                                 enable=True,
                             )
                             logger.info("[VNNOX Scheduler] Sincronización horaria NTP diaria enviada correctamente.")
