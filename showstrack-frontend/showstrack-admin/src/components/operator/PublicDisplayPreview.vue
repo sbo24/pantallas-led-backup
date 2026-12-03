@@ -65,7 +65,9 @@
 
       <!-- Modo alerta global (oculto por defecto) -->
       <div class="alert-mode" v-if="isAlertMode">
-        <div class="alert-icon">⚠️</div>
+        <div class="alert-icon">
+          <ExclamationTriangleIcon class="w-16 h-16 mx-auto text-amber-400" />
+        </div>
         <h1 class="alert-message">{{ alertMessage }}</h1>
         <p class="alert-timestamp">Activada: {{ alertTimestamp }}</p>
       </div>
@@ -84,6 +86,7 @@
 
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted, computed } from 'vue'
+import { ExclamationTriangleIcon } from '@heroicons/vue/24/outline'
 
 // Props
 interface Props {

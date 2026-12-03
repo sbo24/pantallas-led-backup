@@ -13,7 +13,26 @@ import BaseModal from '@/components/BaseModal.vue'
 import FileUpload from '@/components/FileUpload.vue'
 import OverrideModal from '@/components/OverrideModal.vue'
 import ChangePreviewModal from '@/components/ChangePreviewModal.vue'
-import { CheckCircleIcon, ExclamationTriangleIcon, EyeIcon } from '@heroicons/vue/24/outline'
+import {
+  CheckCircleIcon,
+  ExclamationTriangleIcon,
+  EyeIcon,
+  CalendarDaysIcon,
+  ArrowPathIcon,
+  ArrowUpTrayIcon,
+  TicketIcon,
+  BoltIcon,
+  HandRaisedIcon,
+  BellAlertIcon,
+  ClockIcon,
+  ClipboardDocumentListIcon,
+  MagnifyingGlassIcon,
+  XMarkIcon,
+  LockClosedIcon,
+  NoSymbolIcon,
+  TrashIcon,
+  CheckIcon
+} from '@heroicons/vue/24/outline'
 
 const {
   loading, historyLoading, syncInProgress, eventsLoading,
@@ -249,10 +268,19 @@ const getStatusBadgeClasses = (status: string) => {
 
 const getStatusLabel = (status: string) => {
   switch (status) {
-    case 'ABIERTO': return '🟢 Abierto'
-    case 'CERRADO': return '🔴 Cerrado'
-    case 'CANCELADO': return '🟡 Cancelado'
-    default: return '🔵 Programado'
+    case 'ABIERTO': return 'Abierto'
+    case 'CERRADO': return 'Cerrado'
+    case 'CANCELADO': return 'Cancelado'
+    default: return 'Programado'
+  }
+}
+
+const getStatusDotClasses = (status: string) => {
+  switch (status) {
+    case 'ABIERTO': return 'bg-emerald-500'
+    case 'CERRADO': return 'bg-red-500'
+    case 'CANCELADO': return 'bg-amber-500'
+    default: return 'bg-blue-500'
   }
 }
 
@@ -281,7 +309,9 @@ onMounted(async () => {
       <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm">
         <div>
           <h1 class="text-2xl font-bold text-slate-900 flex items-center gap-2.5">
-            <span>📅</span>
+            <span class="w-9 h-9 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
+              <CalendarDaysIcon class="w-5 h-5" />
+            </span>
             <span>Eventos y Horarios</span>
           </h1>
           <p class="mt-1 text-sm text-slate-500">
@@ -295,14 +325,14 @@ onMounted(async () => {
             :disabled="refreshingAll"
             class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-slate-700 text-sm font-medium hover:bg-slate-50 transition disabled:opacity-50"
           >
-            <span :class="{ 'animate-spin inline-block': refreshingAll }">🔄</span>
+            <ArrowPathIcon :class="['w-4 h-4', { 'animate-spin': refreshingAll }]" />
             <span>Actualizar</span>
           </button>
           <button
             @click="openImportModal"
             class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700 shadow-sm transition"
           >
-            <span>📤</span>
+            <ArrowUpTrayIcon class="w-4 h-4" />
             <span>Importar JSON</span>
           </button>
         </div>
@@ -316,8 +346,8 @@ onMounted(async () => {
           @click="activeTab = 'today'"
           class="text-left bg-white rounded-2xl border border-slate-200/80 p-4 shadow-sm hover:border-indigo-300 transition flex items-center gap-3"
         >
-          <div class="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center text-lg shrink-0">
-            🎭
+          <div class="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
+            <TicketIcon class="w-5 h-5" />
           </div>
           <div>
             <div class="text-xl font-bold text-slate-900 leading-tight">{{ todayStats.total }}</div>
@@ -333,11 +363,12 @@ onMounted(async () => {
         >
           <div
             :class="[
-              'w-10 h-10 rounded-xl flex items-center justify-center text-lg shrink-0',
+              'w-10 h-10 rounded-xl flex items-center justify-center shrink-0',
               operationMode === 'automatic' ? 'bg-emerald-50 text-emerald-600' : 'bg-amber-50 text-amber-600'
             ]"
           >
-            {{ operationMode === 'automatic' ? '⚡' : '✋' }}
+            <BoltIcon v-if="operationMode === 'automatic'" class="w-5 h-5" />
+            <HandRaisedIcon v-else class="w-5 h-5" />
           </div>
           <div>
             <div
@@ -365,11 +396,12 @@ onMounted(async () => {
         >
           <div
             :class="[
-              'w-10 h-10 rounded-xl flex items-center justify-center text-lg shrink-0',
-              hasPendingSync ? 'bg-amber-100 text-amber-700' : 'bg-slate-100 text-slate-400'
+              'w-10 h-10 rounded-xl flex items-center justify-center shrink-0',
+              hasPendingSync ? 'bg-amber-100 text-amber-700' : 'bg-emerald-50 text-emerald-600'
             ]"
           >
-            {{ hasPendingSync ? '🔔' : '✅' }}
+            <BellAlertIcon v-if="hasPendingSync" class="w-5 h-5" />
+            <CheckCircleIcon v-else class="w-5 h-5" />
           </div>
           <div>
             <div
@@ -390,8 +422,8 @@ onMounted(async () => {
           @click="activeTab = 'history'"
           class="text-left bg-white rounded-2xl border border-slate-200/80 p-4 shadow-sm hover:border-indigo-300 transition flex items-center gap-3"
         >
-          <div class="w-10 h-10 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center text-lg shrink-0">
-            🕒
+          <div class="w-10 h-10 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center shrink-0">
+            <ClockIcon class="w-5 h-5" />
           </div>
           <div class="min-w-0">
             <div class="text-xs font-bold text-slate-800 truncate">
@@ -414,7 +446,7 @@ onMounted(async () => {
               : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
           ]"
         >
-          <span>📅</span>
+          <CalendarDaysIcon class="w-4 h-4" />
           <span>Pases de Hoy</span>
           <span
             :class="[
@@ -436,7 +468,7 @@ onMounted(async () => {
               : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
           ]"
         >
-          <span>🔄</span>
+          <ArrowPathIcon class="w-4 h-4" />
           <span>Sincronización y Cambios</span>
           <span
             v-if="pendingChangesCount > 0"
@@ -459,7 +491,7 @@ onMounted(async () => {
               : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
           ]"
         >
-          <span>📋</span>
+          <ClipboardDocumentListIcon class="w-4 h-4" />
           <span>Historial</span>
           <span
             :class="[
@@ -481,28 +513,29 @@ onMounted(async () => {
           <div class="flex flex-wrap items-center gap-1.5">
             <button
               v-for="pill in [
-                { key: 'ALL', label: `Todos (${todayStats.total})` },
-                { key: 'ABIERTO', label: `🟢 Abiertos (${todayStats.abiertos})` },
-                { key: 'PROGRAMADO', label: `🔵 Programados (${todayStats.programados})` },
-                { key: 'CERRADO', label: `🔴 Cerrados (${todayStats.cerrados})` },
-                { key: 'CANCELADO', label: `🟡 Cancelados (${todayStats.cancelados})` }
+                { key: 'ALL', label: `Todos (${todayStats.total})`, dot: '' },
+                { key: 'ABIERTO', label: `Abiertos (${todayStats.abiertos})`, dot: 'bg-emerald-500' },
+                { key: 'PROGRAMADO', label: `Programados (${todayStats.programados})`, dot: 'bg-blue-500' },
+                { key: 'CERRADO', label: `Cerrados (${todayStats.cerrados})`, dot: 'bg-red-500' },
+                { key: 'CANCELADO', label: `Cancelados (${todayStats.cancelados})`, dot: 'bg-amber-500' }
               ]"
               :key="pill.key"
               type="button"
               @click="statusFilter = pill.key as any"
               :class="[
-                'px-3 py-1.5 rounded-xl text-xs font-semibold transition border',
+                'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition border',
                 statusFilter === pill.key
                   ? 'bg-indigo-50 border-indigo-300 text-indigo-700'
                   : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
               ]"
             >
-              {{ pill.label }}
+              <span v-if="pill.dot" :class="['w-2 h-2 rounded-full', pill.dot]"></span>
+              <span>{{ pill.label }}</span>
             </button>
           </div>
 
           <div class="relative w-full md:w-64">
-            <span class="absolute inset-y-0 left-3 flex items-center text-slate-400 text-sm pointer-events-none">🔍</span>
+            <MagnifyingGlassIcon class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               v-model="searchToday"
               type="text"
@@ -512,9 +545,9 @@ onMounted(async () => {
             <button
               v-if="searchToday"
               @click="searchToday = ''"
-              class="absolute inset-y-0 right-2.5 flex items-center text-slate-400 hover:text-slate-600 text-xs"
+              class="absolute inset-y-0 right-2.5 flex items-center text-slate-400 hover:text-slate-600"
             >
-              ✕
+              <XMarkIcon class="w-4 h-4" />
             </button>
           </div>
         </div>
@@ -526,7 +559,9 @@ onMounted(async () => {
         </div>
 
         <div v-else-if="filteredTodayEvents.length === 0" class="bg-white rounded-2xl border border-slate-200/80 p-12 text-center shadow-sm">
-          <div class="text-4xl mb-3">📅</div>
+          <div class="w-12 h-12 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-3">
+            <CalendarDaysIcon class="w-6 h-6" />
+          </div>
           <h3 class="text-base font-semibold text-slate-800">
             {{ todayEvents.length === 0 ? 'No hay pases programados para hoy' : 'Ningún pase coincide con ese filtro' }}
           </h3>
@@ -555,18 +590,20 @@ onMounted(async () => {
                   </h3>
                   <span
                     :class="[
-                      'inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold border',
+                      'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold border',
                       getStatusBadgeClasses(getEventStatus(ev))
                     ]"
                   >
-                    {{ getStatusLabel(getEventStatus(ev)) }}
+                    <span :class="['w-1.5 h-1.5 rounded-full', getStatusDotClasses(getEventStatus(ev))]"></span>
+                    <span>{{ getStatusLabel(getEventStatus(ev)) }}</span>
                   </span>
                   <span
                     v-if="ev.override?.is_active"
-                    class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-purple-100 text-purple-700"
+                    class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-purple-100 text-purple-700"
                     :title="ev.override?.reason || 'Estado modificado manualmente'"
                   >
-                    ✋ Manual
+                    <HandRaisedIcon class="w-3 h-3" />
+                    <span>Manual</span>
                   </span>
                 </div>
                 <p v-if="ev.override?.is_active && ev.override?.reason" class="text-xs text-slate-500 mt-1">
@@ -584,7 +621,7 @@ onMounted(async () => {
                 class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700 transition shadow-sm"
                 title="Restablecer a horario normal (Programado)"
               >
-                <span>✅</span>
+                <CheckCircleIcon class="w-3.5 h-3.5" />
                 <span>Reabrir (Programado)</span>
               </button>
 
@@ -592,9 +629,9 @@ onMounted(async () => {
                 type="button"
                 @click="openOverrideModal(ev, 'CERRADO')"
                 :disabled="getEventStatus(ev) === 'CERRADO'"
-                class="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-red-200 bg-red-50/70 text-red-700 text-xs font-semibold hover:bg-red-100 transition disabled:opacity-40 disabled:cursor-not-allowed"
+                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-red-200 bg-red-50/70 text-red-700 text-xs font-semibold hover:bg-red-100 transition disabled:opacity-40 disabled:cursor-not-allowed"
               >
-                <span>🔒</span>
+                <LockClosedIcon class="w-3.5 h-3.5" />
                 <span>Cerrar</span>
               </button>
 
@@ -602,19 +639,19 @@ onMounted(async () => {
                 type="button"
                 @click="openOverrideModal(ev, 'CANCELADO')"
                 :disabled="getEventStatus(ev) === 'CANCELADO'"
-                class="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-amber-200 bg-amber-50/70 text-amber-800 text-xs font-semibold hover:bg-amber-100 transition disabled:opacity-40 disabled:cursor-not-allowed"
+                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-amber-200 bg-amber-50/70 text-amber-800 text-xs font-semibold hover:bg-amber-100 transition disabled:opacity-40 disabled:cursor-not-allowed"
               >
-                <span>🚫</span>
+                <NoSymbolIcon class="w-3.5 h-3.5" />
                 <span>Cancelar</span>
               </button>
 
               <button
                 type="button"
                 @click="deletePassQuick(ev)"
-                class="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-slate-200 text-slate-600 text-xs font-medium hover:bg-purple-50 hover:text-purple-700 hover:border-purple-200 transition"
+                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 text-slate-600 text-xs font-medium hover:bg-purple-50 hover:text-purple-700 hover:border-purple-200 transition"
                 title="Quitar este pase (seguirá cerrado aunque se sincronice la API)"
               >
-                <span>🗑️</span>
+                <TrashIcon class="w-3.5 h-3.5" />
                 <span>Quitar pase</span>
               </button>
             </div>
@@ -644,7 +681,9 @@ onMounted(async () => {
                   : 'border-slate-200 hover:border-slate-300 bg-white'
               ]"
             >
-              <div class="text-2xl leading-none mt-0.5">⚡</div>
+              <div class="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+                <BoltIcon class="w-5 h-5" />
+              </div>
               <div class="flex-1">
                 <div class="flex items-center justify-between">
                   <span class="font-bold text-sm text-slate-900">Modo Automático</span>
@@ -671,7 +710,9 @@ onMounted(async () => {
                   : 'border-slate-200 hover:border-slate-300 bg-white'
               ]"
             >
-              <div class="text-2xl leading-none mt-0.5">✋</div>
+              <div class="w-10 h-10 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+                <HandRaisedIcon class="w-5 h-5" />
+              </div>
               <div class="flex-1">
                 <div class="flex items-center justify-between">
                   <span class="font-bold text-sm text-slate-900">Modo Manual (Revisión)</span>
@@ -721,7 +762,8 @@ onMounted(async () => {
                 size="sm"
                 class="bg-emerald-600 hover:bg-emerald-700"
               >
-                ✓ Aplicar ({{ selectedChangesCount }})
+                <CheckIcon class="w-4 h-4 mr-1" />
+                Aplicar ({{ selectedChangesCount }})
               </BaseButton>
 
               <BaseButton
@@ -732,7 +774,8 @@ onMounted(async () => {
                 size="sm"
                 class="text-red-600 border-red-300 hover:bg-red-50"
               >
-                ✕ Descartar ({{ selectedChangesCount }})
+                <XMarkIcon class="w-4 h-4 mr-1" />
+                Descartar ({{ selectedChangesCount }})
               </BaseButton>
 
               <BaseButton
@@ -746,7 +789,9 @@ onMounted(async () => {
           </div>
 
           <div v-if="!hasPendingSync && !loading" class="p-10 text-center">
-            <div class="text-3xl mb-2">✅</div>
+            <div class="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center mx-auto mb-2.5">
+              <CheckCircleIcon class="w-6 h-6" />
+            </div>
             <p class="text-sm font-semibold text-slate-800">No hay cambios pendientes</p>
             <p class="text-xs text-slate-500 mt-1">
               Los horarios están sincronizados con las pantallas.
@@ -972,9 +1017,10 @@ onMounted(async () => {
 
         <div
           v-if="hasValidationResults && validationStatus === 'valid'"
-          class="text-sm text-emerald-600 font-semibold"
+          class="inline-flex items-center gap-1.5 text-sm text-emerald-600 font-semibold"
         >
-          ✅ Importación completada
+          <CheckCircleIcon class="w-4 h-4" />
+          <span>Importación completada</span>
         </div>
       </template>
     </BaseModal>

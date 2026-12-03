@@ -7,6 +7,23 @@ import { useShows, useNotifications } from '@/composables'
 import BaseModal from '@/components/BaseModal.vue'
 import type { Show } from '@/types'
 import { apiPost, apiPut } from '@/services/api/client'
+import {
+  SparklesIcon,
+  ArrowPathIcon,
+  PlusIcon,
+  EyeIcon,
+  EyeSlashIcon,
+  MagnifyingGlassIcon,
+  XMarkIcon,
+  CalendarDaysIcon,
+  ClockIcon,
+  PencilSquareIcon,
+  TrashIcon,
+  LightBulbIcon,
+  NoSymbolIcon,
+  ExclamationTriangleIcon,
+  TicketIcon
+} from '@heroicons/vue/24/outline'
 
 const {
   shows,
@@ -269,7 +286,9 @@ onMounted(async () => {
       <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm">
         <div>
           <h1 class="text-2xl font-bold text-slate-900 flex items-center gap-2.5">
-            <span>🎭</span>
+            <span class="w-9 h-9 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
+              <SparklesIcon class="w-5 h-5" />
+            </span>
             <span>Gestión de Shows</span>
           </h1>
           <p class="mt-1 text-sm text-slate-500">
@@ -283,14 +302,14 @@ onMounted(async () => {
             :disabled="showsLoading"
             class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-slate-700 text-sm font-medium hover:bg-slate-50 transition disabled:opacity-50"
           >
-            <span :class="{ 'animate-spin inline-block': showsLoading }">🔄</span>
+            <ArrowPathIcon :class="['w-4 h-4', { 'animate-spin': showsLoading }]" />
             <span>Actualizar</span>
           </button>
           <button
             @click="openCreateModal"
             class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700 shadow-sm transition"
           >
-            <span>＋</span>
+            <PlusIcon class="w-4 h-4" />
             <span>Nuevo Espectáculo</span>
           </button>
         </div>
@@ -299,8 +318,8 @@ onMounted(async () => {
       <!-- KPIs compactos -->
       <div class="grid grid-cols-3 gap-3 sm:gap-4">
         <div class="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-sm flex items-center gap-3.5">
-          <div class="w-11 h-11 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center text-xl shrink-0">
-            🎪
+          <div class="w-11 h-11 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
+            <TicketIcon class="w-5 h-5" />
           </div>
           <div>
             <div class="text-2xl font-bold text-slate-900 leading-tight">{{ stats.total }}</div>
@@ -309,8 +328,8 @@ onMounted(async () => {
         </div>
 
         <div class="bg-white rounded-2xl border border-emerald-200/80 p-4 shadow-sm flex items-center gap-3.5">
-          <div class="w-11 h-11 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center text-xl shrink-0">
-            👁️
+          <div class="w-11 h-11 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+            <EyeIcon class="w-5 h-5" />
           </div>
           <div>
             <div class="text-2xl font-bold text-emerald-700 leading-tight">{{ stats.visible }}</div>
@@ -319,8 +338,8 @@ onMounted(async () => {
         </div>
 
         <div class="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-sm flex items-center gap-3.5">
-          <div class="w-11 h-11 rounded-xl bg-slate-100 text-slate-500 flex items-center justify-center text-xl shrink-0">
-            🙈
+          <div class="w-11 h-11 rounded-xl bg-slate-100 text-slate-500 flex items-center justify-center shrink-0">
+            <EyeSlashIcon class="w-5 h-5" />
           </div>
           <div>
             <div class="text-2xl font-bold text-slate-600 leading-tight">{{ stats.hidden }}</div>
@@ -347,30 +366,32 @@ onMounted(async () => {
           <button
             @click="visibilityFilter = 'visible'"
             :class="[
-              'px-3.5 py-1.5 rounded-lg text-xs font-semibold transition',
+              'inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition',
               visibilityFilter === 'visible'
                 ? 'bg-white text-emerald-700 shadow-sm'
                 : 'text-slate-600 hover:text-slate-900'
             ]"
           >
-            👁️ Visibles ({{ stats.visible }})
+            <EyeIcon class="w-3.5 h-3.5" />
+            <span>Visibles ({{ stats.visible }})</span>
           </button>
           <button
             @click="visibilityFilter = 'hidden'"
             :class="[
-              'px-3.5 py-1.5 rounded-lg text-xs font-semibold transition',
+              'inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition',
               visibilityFilter === 'hidden'
                 ? 'bg-white text-slate-800 shadow-sm'
                 : 'text-slate-600 hover:text-slate-900'
             ]"
           >
-            🙈 Ocultos ({{ stats.hidden }})
+            <EyeSlashIcon class="w-3.5 h-3.5" />
+            <span>Ocultos ({{ stats.hidden }})</span>
           </button>
         </div>
 
         <!-- Buscador -->
         <div class="relative w-full sm:w-72">
-          <span class="absolute inset-y-0 left-3 flex items-center text-slate-400 text-sm pointer-events-none">🔍</span>
+          <MagnifyingGlassIcon class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             v-model="searchQuery"
             type="text"
@@ -380,10 +401,10 @@ onMounted(async () => {
           <button
             v-if="searchQuery"
             @click="searchQuery = ''"
-            class="absolute inset-y-0 right-2.5 flex items-center text-slate-400 hover:text-slate-600 text-xs"
+            class="absolute inset-y-0 right-2.5 flex items-center text-slate-400 hover:text-slate-600"
             title="Limpiar búsqueda"
           >
-            ✕
+            <XMarkIcon class="w-4 h-4" />
           </button>
         </div>
       </div>
@@ -395,7 +416,9 @@ onMounted(async () => {
       </div>
 
       <div v-else-if="filteredShows.length === 0" class="bg-white rounded-2xl border border-slate-200/80 p-12 text-center shadow-sm">
-        <div class="text-4xl mb-3">🎭</div>
+        <div class="w-12 h-12 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-3">
+          <TicketIcon class="w-6 h-6" />
+        </div>
         <h3 class="text-base font-semibold text-slate-800">
           {{ searchQuery || visibilityFilter !== 'all' ? 'No se encontraron espectáculos con ese filtro' : 'Todavía no hay espectáculos' }}
         </h3>
@@ -413,9 +436,10 @@ onMounted(async () => {
           <button
             v-else
             @click="openCreateModal"
-            class="px-4 py-2 rounded-xl bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700 transition"
+            class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700 transition"
           >
-            ＋ Crear primer espectáculo
+            <PlusIcon class="w-4 h-4" />
+            <span>Crear primer espectáculo</span>
           </button>
         </div>
       </div>
@@ -439,7 +463,7 @@ onMounted(async () => {
                 :alt="show.name"
                 class="w-11 h-11 object-contain"
               />
-              <span v-else class="text-2xl opacity-60">🎭</span>
+              <TicketIcon v-else class="w-6 h-6 text-amber-500/70" />
             </div>
 
             <!-- Nombre, descripción y detalles claros -->
@@ -471,8 +495,8 @@ onMounted(async () => {
 
               <!-- Etiquetas humanas -->
               <div class="flex flex-wrap items-center gap-2 mt-2">
-                <span class="inline-flex items-center gap-1 text-xs font-medium px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700">
-                  <span>🚪</span>
+                <span class="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700">
+                  <ClockIcon class="w-3.5 h-3.5" />
                   <span v-if="show.custom_lead_time_access_minutes">
                     Abre puertas {{ show.custom_lead_time_access_minutes }} min antes
                   </span>
@@ -483,13 +507,13 @@ onMounted(async () => {
 
                 <span
                   :class="[
-                    'inline-flex items-center gap-1 text-xs font-medium px-2.5 py-1 rounded-lg',
+                    'inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-lg',
                     show.todayPasses > 0
                       ? 'bg-amber-50 text-amber-800'
                       : 'bg-slate-100 text-slate-500'
                   ]"
                 >
-                  <span>📅</span>
+                  <CalendarDaysIcon class="w-3.5 h-3.5" />
                   <span>
                     {{ show.todayPasses > 0 ? `${show.todayPasses} pase(s) hoy` : 'Sin pases hoy' }}
                   </span>
@@ -528,9 +552,9 @@ onMounted(async () => {
               <button
                 type="button"
                 @click="openEditModal(show)"
-                class="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-indigo-200 bg-indigo-50/60 text-indigo-700 text-xs font-semibold hover:bg-indigo-100 transition"
+                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-indigo-200 bg-indigo-50/60 text-indigo-700 text-xs font-semibold hover:bg-indigo-100 transition"
               >
-                <span>✏️</span>
+                <PencilSquareIcon class="w-3.5 h-3.5" />
                 <span>Editar</span>
               </button>
               <button
@@ -539,7 +563,7 @@ onMounted(async () => {
                 class="inline-flex items-center justify-center w-8 h-8 rounded-xl border border-slate-200 text-slate-400 hover:text-red-600 hover:border-red-200 hover:bg-red-50 transition"
                 title="Eliminar espectáculo"
               >
-                🗑️
+                <TrashIcon class="w-4 h-4" />
               </button>
             </div>
           </div>
@@ -548,7 +572,7 @@ onMounted(async () => {
 
       <!-- Nota de ayuda -->
       <div class="bg-blue-50/70 border border-blue-200/70 rounded-2xl p-4 text-xs text-blue-900 flex items-start gap-3">
-        <span class="text-base leading-none mt-0.5">💡</span>
+        <LightBulbIcon class="w-4 h-4 text-blue-600 shrink-0 mt-0.5" />
         <div>
           <strong class="font-semibold">Consejo rápido:</strong>
           Si solo quieres que un espectáculo deje de aparecer temporalmente en las pantallas LED, desactiva su interruptor <strong>"En pantalla"</strong> sin necesidad de eliminarlo.
@@ -605,8 +629,9 @@ onMounted(async () => {
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
-            <label class="block text-sm font-semibold text-slate-700 mb-1">
-              🚪 ¿Cuántos minutos antes abre puertas?
+            <label class="flex items-center gap-1.5 text-sm font-semibold text-slate-700 mb-1">
+              <ClockIcon class="w-4 h-4 text-slate-500" />
+              <span>¿Cuántos minutos antes abre puertas?</span>
             </label>
             <input
               v-model="form.custom_lead_time_access_minutes"
@@ -661,7 +686,7 @@ onMounted(async () => {
                   :alt="icon.label"
                   class="w-9 h-9 object-contain"
                 />
-                <span v-else class="text-xl text-slate-400">🚫</span>
+                <NoSymbolIcon v-else class="w-5 h-5 text-slate-400" />
               </div>
               <span class="text-[11px] font-medium text-slate-700 leading-tight line-clamp-1">
                 {{ icon.label }}
@@ -701,8 +726,8 @@ onMounted(async () => {
     >
       <div v-if="deletingShow" class="p-5 space-y-4">
         <div class="flex items-start gap-3.5">
-          <div class="w-10 h-10 rounded-full bg-red-100 text-red-600 flex items-center justify-center text-lg shrink-0">
-            ⚠️
+          <div class="w-10 h-10 rounded-full bg-red-100 text-red-600 flex items-center justify-center shrink-0">
+            <ExclamationTriangleIcon class="w-5 h-5" />
           </div>
           <div>
             <p class="text-sm text-slate-800 font-medium">

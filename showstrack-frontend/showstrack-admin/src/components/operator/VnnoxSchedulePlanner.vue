@@ -15,28 +15,33 @@
       <div class="header-actions">
         <button
           type="button"
-          class="btn-secondary btn-pdf"
+          class="btn-secondary btn-pdf inline-flex items-center gap-1.5"
           :disabled="days.length === 0"
           @click="exportSchedulePDF"
           title="Exportar informe visual en PDF"
         >
-          📑 Exportar PDF
+          <DocumentArrowDownIcon class="w-4 h-4" />
+          <span>Exportar PDF</span>
         </button>
         <button
           type="button"
-          class="btn-secondary"
+          class="btn-secondary inline-flex items-center gap-1.5"
           :disabled="isSaving || isApplying"
           @click="savePlanOnly"
         >
-          {{ isSaving ? '⏳ Guardando...' : '💾 Guardar' }}
+          <ArrowPathIcon v-if="isSaving" class="w-4 h-4 animate-spin" />
+          <BookmarkSquareIcon v-else class="w-4 h-4" />
+          <span>{{ isSaving ? 'Guardando...' : 'Guardar' }}</span>
         </button>
         <button
           type="button"
-          class="btn-primary"
+          class="btn-primary inline-flex items-center gap-1.5"
           :disabled="isApplying || selectedPlayerIds.length === 0 || weeklyGroupedRules.length === 0"
           @click="openApplyModal"
         >
-          {{ isApplying ? '⏳ Sincronizando...' : '🚀 Sincronizar 7 días con VNNOX' }}
+          <ArrowPathIcon v-if="isApplying" class="w-4 h-4 animate-spin" />
+          <CloudArrowUpIcon v-else class="w-4 h-4" />
+          <span>{{ isApplying ? 'Sincronizando...' : 'Sincronizar 7 días con VNNOX' }}</span>
         </button>
       </div>
     </div>
@@ -44,7 +49,9 @@
     <!-- Fila de Resumen Rápido (KPIs + Auto-renovación) -->
     <div class="summary-strip">
       <div class="kpi-card">
-        <span class="kpi-icon">📺</span>
+        <span class="kpi-icon w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
+          <TvIcon class="w-5 h-5" />
+        </span>
         <div class="kpi-body">
           <span class="kpi-value">{{ selectedPlayerIds.length }} / {{ players.length }}</span>
           <span class="kpi-label">Pantallas en plan</span>
@@ -52,7 +59,9 @@
       </div>
 
       <div class="kpi-card">
-        <span class="kpi-icon">🟢</span>
+        <span class="kpi-icon w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+          <PowerIcon class="w-5 h-5" />
+        </span>
         <div class="kpi-body">
           <span class="kpi-value">{{ activeDaysCount }} días</span>
           <span class="kpi-label">Con espectáculos</span>
@@ -60,7 +69,9 @@
       </div>
 
       <div class="kpi-card">
-        <span class="kpi-icon">🌙</span>
+        <span class="kpi-icon w-10 h-10 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center shrink-0">
+          <MoonIcon class="w-5 h-5" />
+        </span>
         <div class="kpi-body">
           <span class="kpi-value">{{ closedDaysCount }} días</span>
           <span class="kpi-label">Cerrados (Suspend.)</span>
@@ -71,8 +82,10 @@
         <label class="autosync-switch-row">
           <input type="checkbox" v-model="rules.auto_sync_enabled" class="switch-input" />
           <div class="kpi-body">
-            <span class="kpi-value">
-              {{ rules.auto_sync_enabled ? `🤖 Auto (${rules.auto_sync_time})` : '⏸️ Auto Pausado' }}
+            <span class="kpi-value inline-flex items-center gap-1.5">
+              <BoltIcon v-if="rules.auto_sync_enabled" class="w-4 h-4 text-emerald-600" />
+              <PauseCircleIcon v-else class="w-4 h-4 text-slate-400" />
+              <span>{{ rules.auto_sync_enabled ? `Auto (${rules.auto_sync_time})` : 'Auto Pausado' }}</span>
             </span>
             <span class="kpi-label">
               {{ lastAppliedText ? `Último envío: ${lastAppliedText}` : 'Renovación diaria 7 días' }}
@@ -86,7 +99,10 @@
     <div class="weekly-preview-card">
       <div class="wp-header">
         <div class="wp-title-group">
-          <span class="wp-title">⚡ Resumen que se enviará a VNNOX (Próximos 7 días)</span>
+          <span class="wp-title inline-flex items-center gap-1.5">
+            <BoltIcon class="w-4 h-4 text-indigo-600" />
+            <span>Resumen que se enviará a VNNOX (Próximos 7 días)</span>
+          </span>
           <span class="wp-sub">Agrupado por día de la semana para evitar filas duplicadas en VNNOX</span>
         </div>
         <span class="wp-count">{{ weeklyGroupedRules.length }} regla(s)</span>
@@ -102,7 +118,11 @@
           class="wp-rule-chip"
           :class="r.status === 'OPEN' ? 'wprc-open' : 'wprc-close'"
         >
-          <span class="wprc-status">{{ r.status === 'OPEN' ? '🟢 Normal' : '🌙 Suspendido' }}</span>
+          <span class="wprc-status inline-flex items-center gap-1">
+            <PowerIcon v-if="r.status === 'OPEN'" class="w-3.5 h-3.5" />
+            <MoonIcon v-else class="w-3.5 h-3.5" />
+            <span>{{ r.status === 'OPEN' ? 'Normal' : 'Suspendido' }}</span>
+          </span>
           <strong class="wprc-time">{{ r.time }}</strong>
           <span class="wprc-days">{{ r.daysText }}</span>
         </div>
@@ -117,8 +137,9 @@
           <p class="section-hint">Marca qué pantallas recibirán este horario automático.</p>
         </div>
         <div class="quick-links">
-          <button type="button" class="btn-chip-action" @click="selectOnlinePlayers" :disabled="onlinePlayersCount === 0">
-            🟢 Solo en línea ({{ onlinePlayersCount }})
+          <button type="button" class="btn-chip-action inline-flex items-center gap-1.5" @click="selectOnlinePlayers" :disabled="onlinePlayersCount === 0">
+            <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+            <span>Solo en línea ({{ onlinePlayersCount }})</span>
           </button>
           <button type="button" class="btn-chip-action" @click="selectAllPlayers" :disabled="players.length === 0">
             Todas ({{ players.length }})
@@ -129,7 +150,10 @@
         </div>
       </div>
 
-      <div v-if="isLoadingPlayers" class="inline-loading">⏳ Cargando pantallas de VNNOX...</div>
+      <div v-if="isLoadingPlayers" class="inline-loading inline-flex items-center gap-2">
+        <ArrowPathIcon class="w-4 h-4 animate-spin" />
+        <span>Cargando pantallas de VNNOX...</span>
+      </div>
       <div v-else class="players-chips-grid">
         <label
           v-for="player in players"
@@ -144,8 +168,9 @@
           <input type="checkbox" :value="player.player_id" v-model="selectedPlayerIds" />
           <span class="status-dot" :class="player.online ? 'dot-on' : 'dot-off'"></span>
           <span class="chip-name">{{ player.name }}</span>
-          <span v-if="player.permanently_suspended" class="chip-perm-badge" title="Apagada permanentemente desde Pantallas VNNOX">
-            ⛔ Permanente
+          <span v-if="player.permanently_suspended" class="chip-perm-badge inline-flex items-center gap-1" title="Apagada permanentemente desde Pantallas VNNOX">
+            <NoSymbolIcon class="w-3 h-3" />
+            <span>Permanente</span>
           </span>
           <span v-else class="chip-model">{{ player.product_name || 'VNNOX' }}</span>
         </label>
@@ -158,31 +183,39 @@
         <div class="rules-summary-head">
           <h3 class="section-title">2. Reglas de cálculo automático</h3>
           <div class="rules-summary-pills">
-            <span class="rs-pill rs-open">
-              🟢 {{ rules.open_mode === 'before_first_show'
+            <span class="rs-pill rs-open inline-flex items-center gap-1">
+              <PowerIcon class="w-3.5 h-3.5" />
+              <span>{{ rules.open_mode === 'before_first_show'
                 ? `${rules.open_before_minutes}m antes 1er show (mín. ${rules.min_open_time})`
-                : `Fija ${rules.open_fixed_time}` }}
+                : `Fija ${rules.open_fixed_time}` }}</span>
             </span>
-            <span class="rs-pill rs-close">
-              🌙 {{ rules.close_mode === 'after_last_show'
+            <span class="rs-pill rs-close inline-flex items-center gap-1">
+              <MoonIcon class="w-3.5 h-3.5" />
+              <span>{{ rules.close_mode === 'after_last_show'
                 ? `${rules.close_after_minutes}m tras último show`
-                : `Fija ${rules.close_fixed_time}` }}
+                : `Fija ${rules.close_fixed_time}` }}</span>
             </span>
-            <span class="rs-pill rs-auto">
-              🤖 Renovación: {{ rules.auto_sync_enabled ? rules.auto_sync_time : 'Pausada' }}
+            <span class="rs-pill rs-auto inline-flex items-center gap-1">
+              <BoltIcon class="w-3.5 h-3.5" />
+              <span>Renovación: {{ rules.auto_sync_enabled ? rules.auto_sync_time : 'Pausada' }}</span>
             </span>
           </div>
         </div>
 
-        <button type="button" class="btn-toggle-rules" @click="showRulesEditor = !showRulesEditor">
-          {{ showRulesEditor ? '▲ Ocultar reglas' : '⚙️ Cambiar reglas' }}
+        <button type="button" class="btn-toggle-rules inline-flex items-center gap-1.5" @click="showRulesEditor = !showRulesEditor">
+          <ChevronUpIcon v-if="showRulesEditor" class="w-4 h-4" />
+          <Cog6ToothIcon v-else class="w-4 h-4" />
+          <span>{{ showRulesEditor ? 'Ocultar reglas' : 'Cambiar reglas' }}</span>
         </button>
       </div>
 
       <div v-if="showRulesEditor" class="rules-grid">
         <!-- Encendido -->
         <div class="rule-box">
-          <span class="rule-label">🟢 Hora de Encendido (Normal)</span>
+          <span class="rule-label inline-flex items-center gap-1.5">
+            <PowerIcon class="w-4 h-4 text-emerald-600" />
+            <span>Hora de Encendido (Normal)</span>
+          </span>
           <div class="radio-stack">
             <label class="radio-line">
               <input type="radio" value="before_first_show" v-model="rules.open_mode" @change="loadPreview" />
@@ -218,7 +251,10 @@
 
         <!-- Suspensión -->
         <div class="rule-box">
-          <span class="rule-label">🌙 Hora de Suspensión (Apagado)</span>
+          <span class="rule-label inline-flex items-center gap-1.5">
+            <MoonIcon class="w-4 h-4 text-slate-600" />
+            <span>Hora de Suspensión (Apagado)</span>
+          </span>
           <div class="radio-stack">
             <label class="radio-line">
               <input type="radio" value="after_last_show" v-model="rules.close_mode" @change="loadPreview" />
@@ -260,7 +296,10 @@
 
         <!-- Renovación automática -->
         <div class="rule-box">
-          <span class="rule-label">🤖 Renovación diaria automática</span>
+          <span class="rule-label inline-flex items-center gap-1.5">
+            <BoltIcon class="w-4 h-4 text-indigo-600" />
+            <span>Renovación diaria automática</span>
+          </span>
           <div class="radio-stack">
             <label class="checkbox-line">
               <input type="checkbox" v-model="rules.auto_sync_enabled" />
@@ -314,20 +353,22 @@
           <button
             v-if="manualOverridesCount > 0"
             type="button"
-            class="btn-preset"
+            class="btn-preset inline-flex items-center gap-1"
             @click="resetAllManualOverrides"
           >
-            ↩ Restaurar ({{ manualOverridesCount }})
+            <ArrowUturnLeftIcon class="w-3.5 h-3.5" />
+            <span>Restaurar ({{ manualOverridesCount }})</span>
           </button>
 
-          <button type="button" class="btn-preset" @click="loadPreview" :disabled="isLoadingPreview">
-            {{ isLoadingPreview ? '⏳' : '🔄' }}
+          <button type="button" class="btn-preset inline-flex items-center justify-center" @click="loadPreview" :disabled="isLoadingPreview" title="Actualizar calendario">
+            <ArrowPathIcon class="w-4 h-4" :class="{ 'animate-spin': isLoadingPreview }" />
           </button>
         </div>
       </div>
 
-      <div v-if="isLoadingPreview && days.length === 0" class="state-box">
-        ⏳ Consultando espectáculos en la API de Puy du Fou España...
+      <div v-if="isLoadingPreview && days.length === 0" class="state-box inline-flex items-center justify-center gap-2">
+        <ArrowPathIcon class="w-4 h-4 animate-spin text-indigo-500" />
+        <span>Consultando espectáculos en la API de Puy du Fou España...</span>
       </div>
 
       <div v-else class="table-wrapper">
@@ -337,8 +378,8 @@
               <th class="col-active">Estado</th>
               <th class="col-date">Fecha</th>
               <th class="col-shows">Espectáculos del día</th>
-              <th class="col-time">🟢 Encender</th>
-              <th class="col-time">🌙 Suspender</th>
+              <th class="col-time">Encender</th>
+              <th class="col-time">Suspender</th>
               <th class="col-origin">Modo</th>
             </tr>
           </thead>
@@ -371,14 +412,18 @@
 
               <td class="col-shows">
                 <div v-if="day.has_shows" class="shows-info">
-                  <span class="shows-count-pill">🎭 {{ day.events_count }} pases</span>
+                  <span class="shows-count-pill inline-flex items-center gap-1">
+                    <TicketIcon class="w-3.5 h-3.5" />
+                    <span>{{ day.events_count }} pases</span>
+                  </span>
                   <span class="shows-span">
                     <strong>{{ day.first_show_time }}</strong> – <strong>{{ day.last_show_end_time }}</strong>
-                    <span class="shows-names">({{ day.first_show_name }} ➔ {{ day.last_show_name }})</span>
+                    <span class="shows-names">({{ day.first_show_name }} → {{ day.last_show_name }})</span>
                   </span>
                 </div>
-                <div v-else class="no-shows-info">
-                  🔒 Sin espectáculos (Parque cerrado)
+                <div v-else class="no-shows-info inline-flex items-center gap-1.5">
+                  <LockClosedIcon class="w-3.5 h-3.5" />
+                  <span>Sin espectáculos (Parque cerrado)</span>
                 </div>
               </td>
 
@@ -408,18 +453,24 @@
 
               <td class="col-origin">
                 <div class="origin-cell">
-                  <span v-if="day.is_manual" class="origin-pill pill-manual">✏️ Manual</span>
-                  <span v-else-if="day.has_shows" class="origin-pill pill-auto">⚡ Auto</span>
+                  <span v-if="day.is_manual" class="origin-pill pill-manual inline-flex items-center gap-1">
+                    <PencilSquareIcon class="w-3 h-3" />
+                    <span>Manual</span>
+                  </span>
+                  <span v-else-if="day.has_shows" class="origin-pill pill-auto inline-flex items-center gap-1">
+                    <BoltIcon class="w-3 h-3" />
+                    <span>Auto</span>
+                  </span>
                   <span v-else class="origin-pill pill-off">Cerrado</span>
 
                   <button
                     v-if="day.is_manual"
                     type="button"
-                    class="btn-reset-row"
+                    class="btn-reset-row inline-flex items-center justify-center"
                     title="Volver al cálculo automático"
                     @click="resetDayToAuto(day)"
                   >
-                    ↩
+                    <ArrowUturnLeftIcon class="w-3.5 h-3.5" />
                   </button>
                 </div>
               </td>
@@ -433,8 +484,13 @@
     <div v-if="showApplyModal" class="modal-backdrop" @click="showApplyModal = false">
       <div class="modal-card" @click.stop>
         <div class="modal-header">
-          <h4>🚀 Sincronizar Próximos 7 Días con VNNOX</h4>
-          <button type="button" class="btn-close-modal" @click="showApplyModal = false">✕</button>
+          <h4 class="inline-flex items-center gap-2">
+            <CloudArrowUpIcon class="w-5 h-5 text-indigo-600" />
+            <span>Sincronizar Próximos 7 Días con VNNOX</span>
+          </h4>
+          <button type="button" class="btn-close-modal" @click="showApplyModal = false">
+            <XMarkIcon class="w-4 h-4" />
+          </button>
         </div>
 
         <div class="modal-body">
@@ -444,8 +500,10 @@
 
           <div class="today-rules-box">
             <div v-for="(r, idx) in weeklyGroupedRules" :key="idx" class="today-rule-row">
-              <span class="rule-badge" :class="r.status === 'OPEN' ? 'rb-open' : 'rb-close'">
-                {{ r.status === 'OPEN' ? '🟢 Normal' : '🌙 Suspendido' }}
+              <span class="rule-badge inline-flex items-center gap-1" :class="r.status === 'OPEN' ? 'rb-open' : 'rb-close'">
+                <PowerIcon v-if="r.status === 'OPEN'" class="w-3.5 h-3.5" />
+                <MoonIcon v-else class="w-3.5 h-3.5" />
+                <span>{{ r.status === 'OPEN' ? 'Normal' : 'Suspendido' }}</span>
               </span>
               <strong>{{ r.time }}</strong>
               <span class="rule-days-pill">{{ r.daysText }}</span>
@@ -453,7 +511,10 @@
           </div>
 
           <ul class="confirm-players-list">
-            <li v-for="name in selectedPlayerNames" :key="name">📺 {{ name }}</li>
+            <li v-for="name in selectedPlayerNames" :key="name" class="inline-flex items-center gap-1.5">
+              <TvIcon class="w-4 h-4 text-slate-500 shrink-0" />
+              <span>{{ name }}</span>
+            </li>
           </ul>
 
           <p class="modal-note">
@@ -467,8 +528,9 @@
           <button type="button" class="btn-secondary" @click="showApplyModal = false" :disabled="isApplying">
             Cancelar
           </button>
-          <button type="button" class="btn-primary" @click="executeApplyToVnnox" :disabled="isApplying">
-            {{ isApplying ? '⏳ Sincronizando VNNOX...' : 'Sí, Sincronizar 7 Días' }}
+          <button type="button" class="btn-primary inline-flex items-center gap-1.5" @click="executeApplyToVnnox" :disabled="isApplying">
+            <ArrowPathIcon v-if="isApplying" class="w-4 h-4 animate-spin" />
+            <span>{{ isApplying ? 'Sincronizando VNNOX...' : 'Sí, Sincronizar 7 Días' }}</span>
           </button>
         </div>
       </div>
@@ -481,6 +543,25 @@ import { ref, computed, onMounted } from 'vue'
 import { useNotifications } from '@/composables'
 import { useAuthStore } from '@/stores/auth'
 import { getApiBaseUrl } from '@/utils/api'
+import {
+  DocumentArrowDownIcon,
+  ArrowPathIcon,
+  BookmarkSquareIcon,
+  CloudArrowUpIcon,
+  TvIcon,
+  PowerIcon,
+  MoonIcon,
+  BoltIcon,
+  PauseCircleIcon,
+  NoSymbolIcon,
+  ChevronUpIcon,
+  Cog6ToothIcon,
+  ArrowUturnLeftIcon,
+  TicketIcon,
+  LockClosedIcon,
+  PencilSquareIcon,
+  XMarkIcon
+} from '@heroicons/vue/24/outline'
 
 interface VnnoxPlayer {
   player_id: string

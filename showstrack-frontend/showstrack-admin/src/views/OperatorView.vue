@@ -22,7 +22,7 @@
               @click="layoutMode = 'split'"
               title="Vista balanceada (Preview + Controles en paralelo)"
             >
-              <span>🔲</span>
+              <Squares2X2Icon class="w-4 h-4" />
               <span class="btn-text">Dividida</span>
             </button>
             <button 
@@ -32,7 +32,7 @@
               @click="layoutMode = 'controls_only'"
               title="Expandir controles a pantalla completa (Ideal para configurar y ver todo sin reducir zoom)"
             >
-              <span>🖥️</span>
+              <ComputerDesktopIcon class="w-4 h-4" />
               <span class="btn-text">Solo Controles</span>
             </button>
             <button 
@@ -42,7 +42,7 @@
               @click="layoutMode = 'preview_only'"
               title="Ver solo la pantalla pública en gran tamaño"
             >
-              <span>📺</span>
+              <TvIcon class="w-4 h-4" />
               <span class="btn-text">Solo Preview</span>
             </button>
           </div>
@@ -58,16 +58,21 @@
       <div v-show="layoutMode !== 'controls_only'" class="preview-section">
         <div class="section-card-header">
           <div class="title-with-pill">
-            <h2 class="section-title">📺 Preview Pantallas Públicas</h2>
+            <h2 class="section-title inline-flex items-center gap-2">
+              <TvIcon class="w-4 h-4 text-indigo-600" />
+              <span>Preview Pantallas Públicas</span>
+            </h2>
             <span class="badge-status-live">EN VIVO</span>
           </div>
           <button 
             type="button" 
-            class="btn-panel-toggle"
+            class="btn-panel-toggle inline-flex items-center gap-1.5"
             @click="layoutMode = layoutMode === 'preview_only' ? 'split' : 'preview_only'"
             :title="layoutMode === 'preview_only' ? 'Volver a vista dividida' : 'Maximizar preview'"
           >
-            {{ layoutMode === 'preview_only' ? '🔲 Dividir' : '⛶ Maximizar' }}
+            <Squares2X2Icon v-if="layoutMode === 'preview_only'" class="w-3.5 h-3.5" />
+            <ArrowsPointingOutIcon v-else class="w-3.5 h-3.5" />
+            <span>{{ layoutMode === 'preview_only' ? 'Dividir' : 'Maximizar' }}</span>
           </button>
         </div>
 
@@ -93,23 +98,28 @@
             />
             <span>Modo Demo</span>
           </label>
-          <span v-else class="cecom-role-note">👁️ Modo CECOM (espectáculos, mensaje y pantallas)</span>
+          <span v-else class="cecom-role-note inline-flex items-center gap-1.5">
+            <EyeIcon class="w-4 h-4 text-indigo-600" />
+            <span>Modo CECOM (espectáculos, mensaje y pantallas)</span>
+          </span>
           
           <div class="preview-action-links">
             <a 
               :href="publicDisplayUrl" 
               target="_blank" 
               rel="noopener noreferrer" 
-              class="link-open-screen"
+              class="link-open-screen inline-flex items-center gap-1.5"
             >
-              🔗 Abrir Pantalla Completa
+              <ArrowTopRightOnSquareIcon class="w-3.5 h-3.5" />
+              <span>Abrir Pantalla Completa</span>
             </a>
             <BaseButton 
               @click="refreshPreview"
               variant="secondary"
               size="sm"
             >
-              🔄 Refrescar
+              <ArrowPathIcon class="w-3.5 h-3.5 mr-1 inline" />
+              Refrescar
             </BaseButton>
           </div>
         </div>
@@ -121,30 +131,34 @@
           <div class="section-tabs">
             <button 
               type="button"
-              class="tab-btn" 
+              class="tab-btn inline-flex items-center gap-1.5" 
               :class="{ active: activeTab === 'shows' }"
               @click="activeTab = 'shows'"
             >
-              🎭 Espectáculos en Vivo
+              <SparklesIcon class="w-4 h-4" />
+              <span>Espectáculos en Vivo</span>
             </button>
             <button 
               v-if="authStore.isAdmin"
               type="button"
-              class="tab-btn" 
+              class="tab-btn inline-flex items-center gap-1.5" 
               :class="{ active: activeTab === 'slides' }"
               @click="activeTab = 'slides'"
             >
-              🖼️ Rotación e Imágenes
+              <PhotoIcon class="w-4 h-4" />
+              <span>Rotación e Imágenes</span>
             </button>
           </div>
 
           <button 
             type="button" 
-            class="btn-panel-toggle"
+            class="btn-panel-toggle inline-flex items-center gap-1.5"
             @click="layoutMode = layoutMode === 'controls_only' ? 'split' : 'controls_only'"
             :title="layoutMode === 'controls_only' ? 'Volver a vista dividida' : 'Expandir controles a pantalla completa'"
           >
-            {{ layoutMode === 'controls_only' ? '🔲 Dividir' : '⛶ Ancho Completo' }}
+            <Squares2X2Icon v-if="layoutMode === 'controls_only'" class="w-3.5 h-3.5" />
+            <ArrowsPointingOutIcon v-else class="w-3.5 h-3.5" />
+            <span>{{ layoutMode === 'controls_only' ? 'Dividir' : 'Ancho Completo' }}</span>
           </button>
         </div>
 
@@ -161,18 +175,22 @@
             
             <!-- Mensaje personalizado -->
             <div class="message-section">
-              <h3 class="subsection-title">💬 Mensaje Personalizado en Pantalla</h3>
+              <h3 class="subsection-title inline-flex items-center gap-1.5">
+                <ChatBubbleLeftEllipsisIcon class="w-4 h-4 text-indigo-600" />
+                <span>Mensaje Personalizado en Pantalla</span>
+              </h3>
               <div class="preset-messages-row">
                 <button
                   v-for="preset in presetMessages"
                   :key="preset.label"
                   type="button"
-                  class="preset-msg-chip"
+                  class="preset-msg-chip inline-flex items-center gap-1.5"
                   :class="{ active: customMessage.trim() === preset.text }"
                   @click="customMessage = preset.text"
                   :title="preset.text"
                 >
-                  {{ preset.label }}
+                  <component :is="preset.icon" class="w-3.5 h-3.5 shrink-0" />
+                  <span>{{ preset.label }}</span>
                 </button>
               </div>
               <div class="message-editor">
@@ -191,7 +209,8 @@
                     variant="primary"
                     size="sm"
                   >
-                    💾 Publicar Mensaje
+                    <PaperAirplaneIcon class="w-3.5 h-3.5 mr-1 inline" />
+                    Publicar Mensaje
                   </BaseButton>
                 </div>
               </div>
@@ -218,6 +237,24 @@ import ClockDisplay from '@/components/operator/ClockDisplay.vue'
 import ShowsControlGrid from '@/components/operator/ShowsControlGrid.vue'
 import SlidesScheduleControl from '@/components/operator/SlidesScheduleControl.vue'
 import BaseButton from '@/components/BaseButton.vue'
+import {
+  Squares2X2Icon,
+  ComputerDesktopIcon,
+  TvIcon,
+  ArrowsPointingOutIcon,
+  EyeIcon,
+  ArrowTopRightOnSquareIcon,
+  ArrowPathIcon,
+  SparklesIcon,
+  PhotoIcon,
+  ChatBubbleLeftEllipsisIcon,
+  PaperAirplaneIcon,
+  DevicePhoneMobileIcon,
+  CloudIcon,
+  ClockIcon,
+  MoonIcon,
+  ArrowRightOnRectangleIcon
+} from '@heroicons/vue/24/outline'
 
 // Estado reactivo
 const activeTab = ref<'shows' | 'slides'>('shows')
@@ -228,23 +265,28 @@ const customMessage = ref('')
 // Mensajes predeterminados rápidos (máx. 100 caracteres)
 const presetMessages = [
   {
-    label: '📱 APP Oficial',
+    icon: DevicePhoneMobileIcon,
+    label: 'APP Oficial',
     text: 'Consulte toda la información a tiempo real en la APP oficial'
   },
   {
-    label: '🌧️ Meteorología',
+    icon: CloudIcon,
+    label: 'Meteorología',
     text: 'Por condiciones meteorológicas, algunos horarios pueden sufrir cambios'
   },
   {
-    label: '⏰ Antelación',
+    icon: ClockIcon,
+    label: 'Antelación',
     text: 'Recomendamos acudir a los espectáculos con 30 minutos de antelación'
   },
   {
-    label: '🌙 Últimos pases',
+    icon: MoonIcon,
+    label: 'Últimos pases',
     text: 'Últimos pases del día. Gracias por su visita a Puy du Fou España'
   },
   {
-    label: '🚪 Cierre del parque',
+    icon: ArrowRightOnRectangleIcon,
+    label: 'Cierre del parque',
     text: 'El parque cerrará próximamente. Les deseamos un feliz regreso'
   }
 ]

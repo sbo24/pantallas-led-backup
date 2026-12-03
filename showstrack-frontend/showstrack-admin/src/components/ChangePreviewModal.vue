@@ -9,7 +9,10 @@
       <div v-if="selectedChange" class="space-y-4">
         <!-- Información General -->
         <div class="p-4 bg-blue-50 rounded-lg">
-          <h4 class="font-semibold text-blue-900 mb-2">🔄 Información del Cambio</h4>
+          <h4 class="font-semibold text-blue-900 mb-2 inline-flex items-center gap-1.5">
+            <ArrowPathIcon class="w-4 h-4" />
+            <span>Información del Cambio</span>
+          </h4>
           <div class="grid grid-cols-2 gap-4 text-sm">
             <div><strong>Tipo:</strong> 
               <span :class="[
@@ -29,7 +32,10 @@
 
         <!-- Detalles del Evento -->
         <div class="p-4 bg-green-50 rounded-lg">
-          <h4 class="font-semibold text-green-900 mb-2">🎭 Detalles del Evento</h4>
+          <h4 class="font-semibold text-green-900 mb-2 inline-flex items-center gap-1.5">
+            <TicketIcon class="w-4 h-4" />
+            <span>Detalles del Evento</span>
+          </h4>
           <div class="text-sm space-y-2">
             <div><strong>Hora de Inicio:</strong> {{ selectedChange.startTime }}</div>
             <div><strong>Descripción:</strong> {{ selectedChange.description }}</div>
@@ -38,7 +44,10 @@
 
         <!-- Impacto del Cambio -->
         <div class="p-4 bg-yellow-50 rounded-lg">
-          <h4 class="font-semibold text-yellow-900 mb-2">⚠️ Impacto del Cambio</h4>
+          <h4 class="font-semibold text-yellow-900 mb-2 inline-flex items-center gap-1.5">
+            <ExclamationTriangleIcon class="w-4 h-4" />
+            <span>Impacto del Cambio</span>
+          </h4>
           <div class="text-sm space-y-1">
             <div v-if="selectedChange.type === 'CREATE'">
               • Se creará un nuevo evento para "{{ selectedChange.showName }}"
@@ -56,7 +65,10 @@
 
         <!-- Acción Recomendada -->
         <div class="p-4 bg-gray-50 rounded-lg">
-          <h4 class="font-semibold text-gray-900 mb-2">📝 Acción Recomendada</h4>
+          <h4 class="font-semibold text-gray-900 mb-2 inline-flex items-center gap-1.5">
+            <ClipboardDocumentCheckIcon class="w-4 h-4" />
+            <span>Acción Recomendada</span>
+          </h4>
           <p class="text-sm text-gray-700">
             Este cambio se aplicará automáticamente cuando uses "Aplicar Cambios" o cambies a modo automático.
             Revisa que la información sea correcta antes de proceder.
@@ -75,6 +87,12 @@
 
 <script setup lang="ts">
 import BaseButton from '@/components/BaseButton.vue'
+import {
+  ArrowPathIcon,
+  TicketIcon,
+  ExclamationTriangleIcon,
+  ClipboardDocumentCheckIcon
+} from '@heroicons/vue/24/outline'
 
 interface Props {
   show: boolean

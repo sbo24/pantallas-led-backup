@@ -9,8 +9,9 @@
     <!-- Error state -->
     <div v-else-if="hasError" class="error-state">
       <p>Error al cargar shows</p>
-      <button @click="loadShows" class="retry-button">
-        🔄 Reintentar
+      <button @click="loadShows" class="retry-button inline-flex items-center gap-1.5">
+        <ArrowPathIcon class="w-4 h-4" />
+        <span>Reintentar</span>
       </button>
     </div>
     
@@ -67,8 +68,9 @@
         </div>
         
         <!-- Override indicator -->
-        <div v-if="show.hasOverride" class="override-indicator">
-          ⚡ Override activo: {{ show.overrideReason }}
+        <div v-if="show.hasOverride" class="override-indicator inline-flex items-center gap-1.5">
+          <BoltIcon class="w-4 h-4 shrink-0" />
+          <span>Override activo: {{ show.overrideReason }}</span>
         </div>
         
         <!-- Control buttons -->
@@ -77,17 +79,19 @@
           <template v-if="show.current_pass?.status === 'CANCELADO' || show.current_pass?.status === 'CERRADO' || show.hasOverride">
             <button 
               @click="revertToProgramado(show)"
-              class="control-btn program-btn"
+              class="control-btn program-btn inline-flex items-center gap-1.5"
               title="Reabrir espectáculo y restablecer a estado Programado"
             >
-              📅 Poner en Programado (Abrir)
+              <CalendarDaysIcon class="w-4 h-4" />
+              <span>Poner en Programado (Abrir)</span>
             </button>
             <button 
               @click="deletePassQuick(show)"
-              class="control-btn delete-btn"
+              class="control-btn delete-btn inline-flex items-center gap-1.5"
               title="Eliminar pase: se mantendrá cerrado tras recargas de API y podrás reabrirlo"
             >
-              🗑️ Eliminar Pase
+              <TrashIcon class="w-4 h-4" />
+              <span>Eliminar Pase</span>
             </button>
           </template>
           
@@ -95,26 +99,29 @@
           <template v-else>
             <button 
               @click="openOverrideModal(show, 'CERRADO')"
-              class="control-btn close-btn"
+              class="control-btn close-btn inline-flex items-center gap-1.5"
               :disabled="show.current_pass?.status === 'CERRADO'"
             >
-              🔴 Cerrar
+              <LockClosedIcon class="w-4 h-4" />
+              <span>Cerrar</span>
             </button>
             
             <button 
               @click="openOverrideModal(show, 'CANCELADO')"
-              class="control-btn cancel-btn"
+              class="control-btn cancel-btn inline-flex items-center gap-1.5"
               :disabled="show.current_pass?.status === 'CANCELADO'"
             >
-              ⚠️ Cancelar
+              <ExclamationTriangleIcon class="w-4 h-4" />
+              <span>Cancelar</span>
             </button>
             
             <button 
               @click="deletePassQuick(show)"
-              class="control-btn delete-btn"
+              class="control-btn delete-btn inline-flex items-center gap-1.5"
               title="Eliminar pase: se mantendrá cerrado tras recargas de API y podrás reabrirlo"
             >
-              🗑️ Eliminar Pase
+              <TrashIcon class="w-4 h-4" />
+              <span>Eliminar Pase</span>
             </button>
           </template>
         </div>
@@ -142,6 +149,14 @@ import { ref, onMounted, watch, computed } from 'vue'
 import { useNotifications } from '@/composables'
 import OverrideModal from '@/components/OverrideModal.vue'
 import * as eventsService from '@/services/eventsService'
+import {
+  ArrowPathIcon,
+  BoltIcon,
+  CalendarDaysIcon,
+  TrashIcon,
+  LockClosedIcon,
+  ExclamationTriangleIcon
+} from '@heroicons/vue/24/outline'
 
 // Interfaces
 interface Show {

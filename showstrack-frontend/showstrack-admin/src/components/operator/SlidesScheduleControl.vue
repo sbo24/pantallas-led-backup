@@ -29,7 +29,7 @@
 
     <!-- Spinner de carga inicial -->
     <div v-if="isLoading" class="loading-state">
-      <span class="spinner-icon">⏳</span>
+      <ArrowPathIcon class="w-7 h-7 text-indigo-500 animate-spin mx-auto mb-2" />
       <p>Cargando configuración de diapositivas...</p>
     </div>
 
@@ -37,25 +37,33 @@
       <!-- Secuencia en vivo y pipeline -->
       <div class="sequence-panel">
         <div class="sequence-header">
-          <span class="sequence-title">🔄 Secuencia de Emisión en Vivo</span>
-          <span class="sequence-counter" :class="{ 'counter-fixed': !isRotationActiveToday }">
+          <span class="sequence-title inline-flex items-center gap-1.5">
+            <ArrowPathIcon class="w-4 h-4 text-indigo-600" />
+            <span>Secuencia de Emisión en Vivo</span>
+          </span>
+          <span class="sequence-counter inline-flex items-center gap-1.5" :class="{ 'counter-fixed': !isRotationActiveToday }">
             <template v-if="!isRotationActiveToday">
-              ⏸️ Rotación Pausada (Solo Horario)
+              <PauseCircleIcon class="w-4 h-4" />
+              <span>Rotación Pausada (Solo Horario)</span>
             </template>
             <template v-else-if="scheduleConfig.enabled && enabledImagesCount > 0">
-              🔀 Intercalado automático ({{ activeSequence.length }} pases)
+              <ArrowsRightLeftIcon class="w-4 h-4" />
+              <span>Intercalado automático ({{ activeSequence.length }} pases)</span>
             </template>
             <template v-else-if="!scheduleConfig.enabled && enabledImagesCount > 0">
-              🖼️ Solo Imágenes ({{ enabledImagesCount }} activa(s))
+              <PhotoIcon class="w-4 h-4" />
+              <span>Solo Imágenes ({{ enabledImagesCount }} activa(s))</span>
             </template>
             <template v-else>
-              🕒 Solo Horario (Iframe)
+              <ClockIcon class="w-4 h-4" />
+              <span>Solo Horario (Iframe)</span>
             </template>
           </span>
         </div>
 
-        <div v-if="!isRotationActiveToday" class="pipeline-fixed-banner">
-          ⏸️ <strong>Rotación Pausada:</strong> La pantalla pública muestra únicamente el Horario (Iframe) de forma permanente. Activa <em>Rotación Activa</em> arriba para emitir las diapositivas programadas.
+        <div v-if="!isRotationActiveToday" class="pipeline-fixed-banner inline-flex items-start gap-2">
+          <PauseCircleIcon class="w-4 h-4 shrink-0 mt-0.5" />
+          <span><strong>Rotación Pausada:</strong> La pantalla pública muestra únicamente el Horario (Iframe) de forma permanente. Activa <em>Rotación Activa</em> arriba para emitir las diapositivas programadas.</span>
         </div>
 
         <div class="sequence-pipeline">
@@ -67,21 +75,26 @@
                 'node-image': item.type === 'image'
               }"
             >
-              <span class="node-icon">{{ item.type === 'schedule' ? '🕒' : '🖼️' }}</span>
+              <ClockIcon v-if="item.type === 'schedule'" class="w-3.5 h-3.5 shrink-0" />
+              <PhotoIcon v-else class="w-3.5 h-3.5 shrink-0" />
               <span class="node-title">{{ item.title }}</span>
               <span class="node-duration">{{ item.duration_seconds }}s</span>
             </div>
-            <span v-if="idx < activeSequence.length - 1" class="pipeline-arrow">➔</span>
+            <span v-if="idx < activeSequence.length - 1" class="pipeline-arrow">→</span>
           </template>
-          <div v-if="activeSequence.length === 0" class="pipeline-empty">
-            ⚠️ No hay ninguna diapositiva ni horario activo. Activa el Horario (Iframe) o al menos una imagen.
+          <div v-if="activeSequence.length === 0" class="pipeline-empty inline-flex items-center gap-2">
+            <ExclamationTriangleIcon class="w-4 h-4 text-amber-600 shrink-0" />
+            <span>No hay ninguna diapositiva ni horario activo. Activa el Horario (Iframe) o al menos una imagen.</span>
           </div>
         </div>
       </div>
 
       <!-- Tarjeta única del Horario (Iframe) -->
       <div class="section-block-label">
-        <span>🕒 Horario de Espectáculos (Iframe en Vivo)</span>
+        <span class="inline-flex items-center gap-1.5">
+          <ClockIcon class="w-4 h-4 text-indigo-600" />
+          <span>Horario de Espectáculos (Iframe en Vivo)</span>
+        </span>
         <span class="section-block-hint">
           {{ scheduleConfig.enabled
             ? 'Se intercala automáticamente entre cada imagen activa (sin repetirse seguido).'
@@ -96,7 +109,7 @@
         <!-- Miniatura / Identificador visual -->
         <div class="item-visual-column">
           <div class="schedule-visual-box" title="Iframe de Horarios en Vivo">
-            <span class="schedule-symbol">🕒</span>
+            <ClockIcon class="w-7 h-7 text-indigo-300" />
             <span class="schedule-pill">IFRAME VIVO</span>
           </div>
         </div>
@@ -127,7 +140,10 @@
           <div class="item-settings-grid">
             <!-- Duración en segundos -->
             <div class="setting-box duration-box">
-              <label class="setting-label">⏱️ Tiempo Pantalla</label>
+              <label class="setting-label inline-flex items-center gap-1">
+                <ClockIcon class="w-3.5 h-3.5 text-slate-400" />
+                <span>Tiempo Pantalla</span>
+              </label>
               <div class="input-unit-wrapper">
                 <input 
                   type="number" 
@@ -142,7 +158,10 @@
 
             <!-- Programación Horaria -->
             <div class="setting-box schedule-hours-box">
-              <label class="setting-label">⏰ Horario de Emisión</label>
+              <label class="setting-label inline-flex items-center gap-1">
+                <ClockIcon class="w-3.5 h-3.5 text-slate-400" />
+                <span>Horario de Emisión</span>
+              </label>
               <div class="radio-options-row">
                 <label class="radio-chip">
                   <input 
@@ -220,7 +239,10 @@
 
             <!-- Días específicos de emisión -->
             <div class="setting-box schedule-days-box">
-              <label class="setting-label">📅 Días de Emisión</label>
+              <label class="setting-label inline-flex items-center gap-1">
+                <CalendarDaysIcon class="w-3.5 h-3.5 text-slate-400" />
+                <span>Días de Emisión</span>
+              </label>
               <div class="radio-options-row">
                 <label class="radio-chip">
                   <input 
@@ -286,11 +308,12 @@
           <button 
             type="button" 
             @click="triggerFileUpload" 
-            class="btn-action btn-upload"
+            class="btn-action btn-upload inline-flex items-center gap-1.5"
             :disabled="isUploading"
           >
-            <span v-if="isUploading">⏳ Subiendo...</span>
-            <span v-else>📤 Subir Nueva Imagen</span>
+            <ArrowPathIcon v-if="isUploading" class="w-4 h-4 animate-spin" />
+            <ArrowUpTrayIcon v-else class="w-4 h-4" />
+            <span>{{ isUploading ? 'Subiendo...' : 'Subir Nueva Imagen' }}</span>
           </button>
           <input 
             type="file" 
@@ -303,19 +326,21 @@
           <button
             type="button"
             @click="exportPlanPDF"
-            class="btn-action btn-export-pdf"
+            class="btn-action btn-export-pdf inline-flex items-center gap-1.5"
             title="Generar informe visual en PDF con miniaturas de las imágenes y toda la programación"
           >
-            📑 Exportar PDF
+            <DocumentArrowDownIcon class="w-4 h-4" />
+            <span>Exportar PDF</span>
           </button>
 
           <button
             type="button"
             @click="exportPlanCSV"
-            class="btn-action btn-export-csv"
+            class="btn-action btn-export-csv inline-flex items-center gap-1.5"
             title="Descargar el plan de rotación completo en formato CSV compatible con Excel"
           >
-            📊 Excel (CSV)
+            <TableCellsIcon class="w-4 h-4" />
+            <span>Excel (CSV)</span>
           </button>
         </div>
 
@@ -364,7 +389,7 @@
             >
               <img :src="item.image_url" :alt="item.title" class="thumbnail-img" />
               <div class="zoom-overlay">
-                <span>🔍</span>
+                <MagnifyingGlassPlusIcon class="w-5 h-5 text-white" />
               </div>
             </div>
           </div>
@@ -392,11 +417,11 @@
 
                 <button 
                   type="button"
-                  class="btn-delete"
+                  class="btn-delete inline-flex items-center justify-center"
                   @click="removeItem(index)"
                   title="Eliminar esta imagen de la rotación"
                 >
-                  🗑️
+                  <TrashIcon class="w-4 h-4" />
                 </button>
               </div>
             </div>
@@ -405,7 +430,10 @@
             <div class="item-settings-grid">
               <!-- Duración en segundos -->
               <div class="setting-box duration-box">
-                <label class="setting-label">⏱️ Tiempo Pantalla</label>
+                <label class="setting-label inline-flex items-center gap-1">
+                  <ClockIcon class="w-3.5 h-3.5 text-slate-400" />
+                  <span>Tiempo Pantalla</span>
+                </label>
                 <div class="input-unit-wrapper">
                   <input 
                     type="number" 
@@ -420,7 +448,10 @@
 
               <!-- Programación Horaria (Disponible para Iframe e Imágenes) -->
               <div class="setting-box schedule-hours-box">
-                <label class="setting-label">⏰ Horario de Emisión</label>
+                <label class="setting-label inline-flex items-center gap-1">
+                  <ClockIcon class="w-3.5 h-3.5 text-slate-400" />
+                  <span>Horario de Emisión</span>
+                </label>
                 <div class="radio-options-row">
                   <label class="radio-chip">
                     <input 
@@ -458,7 +489,10 @@
 
               <!-- Días específicos de emisión (Disponible para Iframe e Imágenes) -->
               <div class="setting-box schedule-days-box">
-                <label class="setting-label">📅 Días de Emisión</label>
+                <label class="setting-label inline-flex items-center gap-1">
+                  <CalendarDaysIcon class="w-3.5 h-3.5 text-slate-400" />
+                  <span>Días de Emisión</span>
+                </label>
                 <div class="radio-options-row">
                   <label class="radio-chip">
                     <input 
@@ -527,18 +561,20 @@
           href="http://172.26.131.240:8081/" 
           target="_blank" 
           rel="noopener noreferrer" 
-          class="btn-live-preview"
+          class="btn-live-preview inline-flex items-center gap-1.5"
         >
-          👁️ Ver Pantallas Públicas en Vivo
+          <EyeIcon class="w-4 h-4" />
+          <span>Ver Pantallas Públicas en Vivo</span>
         </a>
 
         <button 
           @click="saveConfiguration" 
           :disabled="isSaving" 
-          class="btn-save-master"
+          class="btn-save-master inline-flex items-center gap-1.5"
         >
-          <span v-if="isSaving">💾 Guardando cambios...</span>
-          <span v-else>💾 Guardar Toda la Programación</span>
+          <ArrowPathIcon v-if="isSaving" class="w-4 h-4 animate-spin" />
+          <BookmarkSquareIcon v-else class="w-4 h-4" />
+          <span>{{ isSaving ? 'Guardando cambios...' : 'Guardar Toda la Programación' }}</span>
         </button>
       </div>
     </div>
@@ -548,7 +584,9 @@
       <div class="modal-card" @click.stop>
         <div class="modal-header">
           <h4 class="modal-title">{{ previewModalTitle }}</h4>
-          <button type="button" class="btn-close-modal" @click="closeImagePreview">✕</button>
+          <button type="button" class="btn-close-modal" @click="closeImagePreview">
+            <XMarkIcon class="w-4 h-4" />
+          </button>
         </div>
         <div class="modal-body">
           <img :src="previewModalUrl" :alt="previewModalTitle" class="modal-img-full" />
@@ -563,6 +601,23 @@ import { ref, computed, onMounted } from 'vue'
 import { useNotifications } from '@/composables'
 import { useAuthStore } from '@/stores/auth'
 import { getApiBaseUrl } from '@/utils/api'
+import {
+  ArrowPathIcon,
+  PauseCircleIcon,
+  ArrowsRightLeftIcon,
+  PhotoIcon,
+  ClockIcon,
+  ExclamationTriangleIcon,
+  CalendarDaysIcon,
+  ArrowUpTrayIcon,
+  DocumentArrowDownIcon,
+  TableCellsIcon,
+  MagnifyingGlassPlusIcon,
+  TrashIcon,
+  EyeIcon,
+  BookmarkSquareIcon,
+  XMarkIcon
+} from '@heroicons/vue/24/outline'
 
 export interface DayTimeRange {
   start_time: string

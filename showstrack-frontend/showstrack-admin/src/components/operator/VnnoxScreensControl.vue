@@ -14,16 +14,23 @@
 
       <div class="header-stats-actions">
         <div class="stats-pills">
-          <span class="stat-pill pill-online">🟢 {{ onlineCount }} En línea</span>
-          <span class="stat-pill pill-offline">⚫ {{ offlineCount }} Desconectadas</span>
+          <span class="stat-pill pill-online inline-flex items-center gap-1.5">
+            <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+            <span>{{ onlineCount }} En línea</span>
+          </span>
+          <span class="stat-pill pill-offline inline-flex items-center gap-1.5">
+            <span class="w-2 h-2 rounded-full bg-slate-400"></span>
+            <span>{{ offlineCount }} Desconectadas</span>
+          </span>
         </div>
         <button
           type="button"
-          class="btn-refresh"
+          class="btn-refresh inline-flex items-center gap-1.5"
           @click="loadPlayers"
           :disabled="isLoading"
         >
-          {{ isLoading ? '⏳ Cargando...' : '🔄 Actualizar' }}
+          <ArrowPathIcon class="w-4 h-4" :class="{ 'animate-spin': isLoading }" />
+          <span>{{ isLoading ? 'Cargando...' : 'Actualizar' }}</span>
         </button>
       </div>
     </div>
@@ -57,29 +64,32 @@
         <div class="bulk-buttons">
           <button
             type="button"
-            class="btn-power btn-open"
+            class="btn-power btn-open inline-flex items-center gap-1.5"
             :disabled="selectedIds.length === 0 || isSending"
             @click="requestAction(selectedIds, 'OPEN')"
           >
-            🟢 Encender ({{ selectedIds.length }})
+            <PowerIcon class="w-4 h-4" />
+            <span>Encender ({{ selectedIds.length }})</span>
           </button>
           <button
             type="button"
-            class="btn-power btn-close"
+            class="btn-power btn-close inline-flex items-center gap-1.5"
             :disabled="selectedIds.length === 0 || isSending"
             title="Apaga ahora; volverá a encenderse sola en el siguiente horario programado"
             @click="requestAction(selectedIds, 'CLOSE')"
           >
-            🌙 Suspender ({{ selectedIds.length }})
+            <MoonIcon class="w-4 h-4" />
+            <span>Suspender ({{ selectedIds.length }})</span>
           </button>
           <button
             type="button"
-            class="btn-power btn-perm-close"
+            class="btn-power btn-perm-close inline-flex items-center gap-1.5"
             :disabled="selectedIds.length === 0 || isSending"
             title="Apaga ahora y desactiva su encendido automático hasta que vuelvas a enviarle el plan"
             @click="requestAction(selectedIds, 'PERMANENT_CLOSE')"
           >
-            ⛔ Apagar Permanente ({{ selectedIds.length }})
+            <NoSymbolIcon class="w-4 h-4" />
+            <span>Apagar Permanente ({{ selectedIds.length }})</span>
           </button>
         </div>
       </div>
@@ -87,12 +97,12 @@
 
     <!-- Estado de carga o error -->
     <div v-if="isLoading && players.length === 0" class="state-box">
-      <span class="state-icon">⏳</span>
+      <ArrowPathIcon class="w-7 h-7 text-indigo-500 animate-spin mx-auto mb-2" />
       <p>Consultando pantallas en VNNOX...</p>
     </div>
 
     <div v-else-if="errorMessage" class="state-box state-error">
-      <span class="state-icon">⚠️</span>
+      <ExclamationTriangleIcon class="w-7 h-7 text-red-500 mx-auto mb-2" />
       <p>{{ errorMessage }}</p>
       <button type="button" class="btn-refresh" @click="loadPlayers">Reintentar</button>
     </div>
@@ -135,12 +145,14 @@
 
         <div class="card-bottom">
           <div class="last-info">
-            <span v-if="player.permanently_suspended" class="last-cmd-tag cmd-perm">
-              ⛔ Apagado Permanente (sin plan auto)
+            <span v-if="player.permanently_suspended" class="last-cmd-tag cmd-perm inline-flex items-center gap-1">
+              <NoSymbolIcon class="w-3.5 h-3.5" />
+              <span>Apagado Permanente (sin plan auto)</span>
             </span>
-            <span v-else-if="lastCommands[player.player_id]" class="last-cmd-tag" :class="lastCommands[player.player_id].status === 'OPEN' ? 'cmd-open' : 'cmd-close'">
-              {{ lastCommands[player.player_id].status === 'OPEN' ? '🟢 Normal' : '🌙 Suspendido' }}
-              ({{ lastCommands[player.player_id].time }})
+            <span v-else-if="lastCommands[player.player_id]" class="last-cmd-tag inline-flex items-center gap-1" :class="lastCommands[player.player_id].status === 'OPEN' ? 'cmd-open' : 'cmd-close'">
+              <PowerIcon v-if="lastCommands[player.player_id].status === 'OPEN'" class="w-3.5 h-3.5" />
+              <MoonIcon v-else class="w-3.5 h-3.5" />
+              <span>{{ lastCommands[player.player_id].status === 'OPEN' ? 'Normal' : 'Suspendido' }} ({{ lastCommands[player.player_id].time }})</span>
             </span>
             <span v-else class="last-seen">
               Última conexión: {{ player.last_online_time || '—' }}
@@ -150,30 +162,33 @@
           <div class="card-actions">
             <button
               type="button"
-              class="btn-sm btn-open-outline"
+              class="btn-sm btn-open-outline inline-flex items-center gap-1"
               :disabled="!player.online || isSending"
               :title="player.online ? 'Poner pantalla en modo Normal (Encendida)' : 'Pantalla desconectada'"
               @click="requestAction([player.player_id], 'OPEN')"
             >
-              🟢 Normal
+              <PowerIcon class="w-3.5 h-3.5" />
+              <span>Normal</span>
             </button>
             <button
               type="button"
-              class="btn-sm btn-close-outline"
+              class="btn-sm btn-close-outline inline-flex items-center gap-1"
               :disabled="!player.online || isSending"
               :title="player.online ? 'Suspender temporalmente (se encenderá sola en el siguiente horario programado)' : 'Pantalla desconectada'"
               @click="requestAction([player.player_id], 'CLOSE')"
             >
-              🌙 Suspender
+              <MoonIcon class="w-3.5 h-3.5" />
+              <span>Suspender</span>
             </button>
             <button
               type="button"
-              class="btn-sm btn-perm-outline"
+              class="btn-sm btn-perm-outline inline-flex items-center gap-1"
               :disabled="!player.online || isSending"
               :title="player.online ? 'Apagar permanentemente (borra el horario de encendido automático hasta volver a enviar el plan)' : 'Pantalla desconectada'"
               @click="requestAction([player.player_id], 'PERMANENT_CLOSE')"
             >
-              ⛔ Permanente
+              <NoSymbolIcon class="w-3.5 h-3.5" />
+              <span>Permanente</span>
             </button>
           </div>
         </div>
@@ -197,18 +212,23 @@
               : 'header-ok'
           "
         >
-          <h4>
+          <h4 class="inline-flex items-center gap-2">
             <template v-if="confirmModal.status === 'PERMANENT_CLOSE'">
-              ⛔ Confirmar Apagado Permanente
+              <NoSymbolIcon class="w-5 h-5" />
+              <span>Confirmar Apagado Permanente</span>
             </template>
             <template v-else-if="confirmModal.status === 'CLOSE'">
-              🌙 Confirmar Suspensión Temporal
+              <MoonIcon class="w-5 h-5" />
+              <span>Confirmar Suspensión Temporal</span>
             </template>
             <template v-else>
-              🟢 Confirmar Encendido de Pantallas
+              <PowerIcon class="w-5 h-5" />
+              <span>Confirmar Encendido de Pantallas</span>
             </template>
           </h4>
-          <button type="button" class="btn-close-modal" @click="cancelConfirm">✕</button>
+          <button type="button" class="btn-close-modal" @click="cancelConfirm">
+            <XMarkIcon class="w-4 h-4" />
+          </button>
         </div>
 
         <div class="modal-body">
@@ -228,12 +248,18 @@
           </p>
 
           <ul class="confirm-list">
-            <li v-for="name in confirmModal.names" :key="name">📺 {{ name }}</li>
+            <li v-for="name in confirmModal.names" :key="name" class="inline-flex items-center gap-1.5">
+              <TvIcon class="w-4 h-4 text-slate-500 shrink-0" />
+              <span>{{ name }}</span>
+            </li>
           </ul>
 
           <p class="modal-note">
             <template v-if="confirmModal.status === 'PERMANENT_CLOSE'">
-              ⚠️ Estas pantallas NO volverán a encenderse solas al día siguiente. Para reactivarlas en automático deberás marcarlas de nuevo en <strong>Plan de Pantallas</strong> y pulsar Sincronizar.
+              <span class="inline-flex items-start gap-1.5">
+                <ExclamationTriangleIcon class="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                <span>Estas pantallas NO volverán a encenderse solas al día siguiente. Para reactivarlas en automático deberás marcarlas de nuevo en <strong>Plan de Pantallas</strong> y pulsar Sincronizar.</span>
+              </span>
             </template>
             <template v-else>
               El comando en tiempo real sobrescribe temporalmente el estado hasta que llegue el siguiente horario programado en VNNOX.
@@ -258,9 +284,10 @@
             @click="executeConfirmedAction"
             :disabled="isSending"
           >
+            <ArrowPathIcon v-if="isSending" class="w-4 h-4 animate-spin inline mr-1" />
             {{
               isSending
-                ? '⏳ Enviando...'
+                ? 'Enviando...'
                 : confirmModal.status === 'PERMANENT_CLOSE'
                 ? 'Sí, Apagar Permanente'
                 : confirmModal.status === 'CLOSE'
@@ -279,6 +306,15 @@ import { ref, computed, onMounted } from 'vue'
 import { useNotifications } from '@/composables'
 import { useAuthStore } from '@/stores/auth'
 import { getApiBaseUrl } from '@/utils/api'
+import {
+  ArrowPathIcon,
+  PowerIcon,
+  MoonIcon,
+  NoSymbolIcon,
+  ExclamationTriangleIcon,
+  XMarkIcon,
+  TvIcon
+} from '@heroicons/vue/24/outline'
 
 interface VnnoxPlayer {
   player_id: string

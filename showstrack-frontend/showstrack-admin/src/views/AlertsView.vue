@@ -13,14 +13,18 @@
       </div>
 
       <button type="button" class="btn-refresh" @click="refreshAll" :disabled="loading">
-        {{ loading ? '⏳ Actualizando...' : '🔄 Actualizar' }}
+        <ArrowPathIcon class="w-4 h-4" :class="{ 'animate-spin': loading }" />
+        <span>{{ loading ? 'Actualizando...' : 'Actualizar' }}</span>
       </button>
     </div>
 
     <!-- Banner de estado en vivo -->
     <div class="status-banner" :class="hasActiveAlert ? 'banner-danger' : 'banner-ok'">
       <div class="banner-left">
-        <span class="status-icon">{{ hasActiveAlert ? '🚨' : '✅' }}</span>
+        <span class="status-icon">
+          <ExclamationTriangleIcon v-if="hasActiveAlert" class="w-7 h-7 text-red-600" />
+          <CheckCircleIcon v-else class="w-7 h-7 text-emerald-600" />
+        </span>
         <div>
           <h2 class="banner-title">
             {{ hasActiveAlert ? 'ALERTA GLOBAL ACTIVA EN PANTALLAS' : 'Sin alertas activas — Operación normal' }}
@@ -44,7 +48,9 @@
           :disabled="submitting"
           @click="deactivateAlert"
         >
-          {{ submitting ? '⏳ Desactivando...' : '✓ Desactivar Alerta y Volver a Horarios' }}
+          <CheckIcon v-if="!submitting" class="w-4 h-4" />
+          <ArrowPathIcon v-else class="w-4 h-4 animate-spin" />
+          <span>{{ submitting ? 'Desactivando...' : 'Desactivar Alerta y Volver a Horarios' }}</span>
         </button>
       </div>
     </div>
@@ -53,7 +59,8 @@
     <div v-if="hasActiveAlert && activeAlert" class="active-alert-card">
       <div class="active-alert-head">
         <span class="severity-pill" :class="'sev-' + activeAlert.alert_type">
-          {{ getTypeMeta(activeAlert.alert_type).icon }} {{ getTypeMeta(activeAlert.alert_type).label }}
+          <component :is="getTypeMeta(activeAlert.alert_type).icon" class="w-4 h-4" />
+          <span>{{ getTypeMeta(activeAlert.alert_type).label }}</span>
         </span>
         <span class="active-meta">
           Activada: <strong>{{ formatTime(activeAlert.activated_at) }}</strong> · Por: <strong>{{ activeAlert.created_by }}</strong>
@@ -74,7 +81,9 @@
           :disabled="submitting"
           @click="deactivateAlert"
         >
-          {{ submitting ? '⏳ Desactivando...' : '✓ Desactivar Alerta Global' }}
+          <CheckIcon v-if="!submitting" class="w-4 h-4" />
+          <ArrowPathIcon v-else class="w-4 h-4 animate-spin" />
+          <span>{{ submitting ? 'Desactivando...' : 'Desactivar Alerta Global' }}</span>
         </button>
       </div>
     </div>
@@ -85,7 +94,9 @@
       <div class="panel-card">
         <div class="panel-header">
           <h3 class="panel-title">
-            {{ hasActiveAlert ? '🔄 Reemplazar Alerta Activa' : '📢 Lanzar Nueva Alerta Global' }}
+            <ArrowPathIcon v-if="hasActiveAlert" class="w-5 h-5 text-indigo-600" />
+            <MegaphoneIcon v-else class="w-5 h-5 text-indigo-600" />
+            <span>{{ hasActiveAlert ? 'Reemplazar Alerta Activa' : 'Lanzar Nueva Alerta Global' }}</span>
           </h3>
           <p class="panel-desc">
             Selecciona una plantilla rápida o redacta un mensaje personalizado.
@@ -95,7 +106,10 @@
         <div class="panel-body">
           <!-- Plantillas rápidas -->
           <div class="field-group">
-            <label class="field-label">⚡ Plantillas rápidas (1 clic)</label>
+            <label class="field-label">
+              <BoltIcon class="w-4 h-4 text-amber-500" />
+              <span>Plantillas rápidas (1 clic)</span>
+            </label>
             <div class="templates-grid">
               <button
                 v-for="tpl in alertTemplates"
@@ -105,7 +119,7 @@
                 :class="{ selected: alertMessage.trim() === tpl.message }"
                 @click="applyTemplate(tpl)"
               >
-                <span class="tpl-icon">{{ tpl.icon }}</span>
+                <component :is="tpl.icon" class="w-4 h-4 shrink-0" />
                 <span class="tpl-label">{{ tpl.label }}</span>
               </button>
             </div>
@@ -113,7 +127,10 @@
 
           <!-- Nivel de gravedad visual -->
           <div class="field-group">
-            <label class="field-label">🎯 Nivel de Alerta</label>
+            <label class="field-label">
+              <ShieldExclamationIcon class="w-4 h-4 text-slate-500" />
+              <span>Nivel de Alerta</span>
+            </label>
             <div class="severity-grid">
               <button
                 v-for="opt in severityOptions"
@@ -126,7 +143,9 @@
                 ]"
                 @click="alertType = opt.value"
               >
-                <span class="sev-card-icon">{{ opt.icon }}</span>
+                <span class="sev-card-icon">
+                  <component :is="opt.icon" class="w-5 h-5" />
+                </span>
                 <div class="sev-card-text">
                   <span class="sev-card-title">{{ opt.label }}</span>
                   <span class="sev-card-desc">{{ opt.desc }}</span>
@@ -138,7 +157,10 @@
           <!-- Mensaje -->
           <div class="field-group">
             <div class="label-row">
-              <label class="field-label">💬 Mensaje en Pantalla</label>
+              <label class="field-label">
+                <ChatBubbleLeftEllipsisIcon class="w-4 h-4 text-slate-500" />
+                <span>Mensaje en Pantalla</span>
+              </label>
               <button
                 v-if="alertMessage"
                 type="button"
@@ -156,8 +178,9 @@
               class="alert-textarea"
             ></textarea>
             <div class="textarea-meta">
-              <span :class="canActivateAlert ? 'meta-ok' : 'meta-warn'">
-                {{ canActivateAlert ? '✔ Listo para emitir' : 'Mínimo 10 caracteres para activar' }}
+              <span :class="canActivateAlert ? 'meta-ok' : 'meta-warn'" class="inline-flex items-center gap-1">
+                <CheckIcon v-if="canActivateAlert" class="w-3.5 h-3.5" />
+                <span>{{ canActivateAlert ? 'Listo para emitir' : 'Mínimo 10 caracteres para activar' }}</span>
               </span>
               <span>{{ alertMessage.length }}/300</span>
             </div>
@@ -171,8 +194,8 @@
             :disabled="!canActivateAlert || submitting"
             @click="showConfirmation = true"
           >
-            {{ getTypeMeta(alertType).icon }}
-            {{ hasActiveAlert ? 'REEMPLAZAR ALERTA EN PANTALLAS' : 'ACTIVAR ALERTA GLOBAL EN PANTALLAS' }}
+            <component :is="getTypeMeta(alertType).icon" class="w-5 h-5" />
+            <span>{{ hasActiveAlert ? 'REEMPLAZAR ALERTA EN PANTALLAS' : 'ACTIVAR ALERTA GLOBAL EN PANTALLAS' }}</span>
           </button>
         </div>
       </div>
@@ -180,13 +203,18 @@
       <!-- Columna derecha: Vista previa realista 2:1 -->
       <div class="panel-card preview-card">
         <div class="panel-header">
-          <h3 class="panel-title">📺 Vista Previa en Pantalla LED (2:1)</h3>
+          <h3 class="panel-title">
+            <TvIcon class="w-5 h-5 text-indigo-600" />
+            <span>Vista Previa en Pantalla LED (2:1)</span>
+          </h3>
           <p class="panel-desc">Así se mostrará a los visitantes en los tótems del parque.</p>
         </div>
 
         <div class="preview-stage">
           <div class="led-frame" :class="'led-' + alertType">
-            <div class="led-icon">{{ getTypeMeta(alertType).icon }}</div>
+            <div class="led-icon">
+              <component :is="getTypeMeta(alertType).icon" class="w-10 h-10 mx-auto" />
+            </div>
             <div class="led-badge">{{ getTypeMeta(alertType).label.toUpperCase() }}</div>
             <div class="led-message">
               {{ alertMessage.trim() || 'El mensaje de alerta aparecerá aquí en grande y centrado...' }}
@@ -198,7 +226,10 @@
         </div>
 
         <div class="preview-tips">
-          <span>💡 <strong>Consejo:</strong> Usa frases cortas y claras para que se lean fácilmente a 5–10 metros de distancia.</span>
+          <span class="inline-flex items-start gap-2">
+            <LightBulbIcon class="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+            <span><strong>Consejo:</strong> Usa frases cortas y claras para que se lean fácilmente a 5–10 metros de distancia.</span>
+          </span>
         </div>
       </div>
     </div>
@@ -207,13 +238,16 @@
     <div class="panel-card history-card">
       <div class="panel-header history-header">
         <div>
-          <h3 class="panel-title">📋 Historial de Alertas Recientes</h3>
+          <h3 class="panel-title">
+            <ClipboardDocumentListIcon class="w-5 h-5 text-indigo-600" />
+            <span>Historial de Alertas Recientes</span>
+          </h3>
           <p class="panel-desc">Últimas alertas emitidas en el parque. Puedes reutilizar cualquiera con un clic.</p>
         </div>
         <span class="history-total">{{ historyTotal }} registro(s)</span>
       </div>
 
-      <div v-if="loadingHistory" class="history-empty">⏳ Cargando historial...</div>
+      <div v-if="loadingHistory" class="history-empty">Cargando historial...</div>
       <div v-else-if="alertHistory.length === 0" class="history-empty">
         No hay alertas registradas todavía.
       </div>
@@ -233,7 +267,8 @@
             <tr v-for="item in alertHistory" :key="item.id" :class="{ 'row-active': item.is_active }">
               <td>
                 <span class="severity-pill" :class="'sev-' + item.alert_type">
-                  {{ getTypeMeta(item.alert_type).icon }} {{ getTypeMeta(item.alert_type).label }}
+                  <component :is="getTypeMeta(item.alert_type).icon" class="w-3.5 h-3.5" />
+                  <span>{{ getTypeMeta(item.alert_type).label }}</span>
                 </span>
               </td>
               <td class="col-msg">{{ item.message }}</td>
@@ -251,7 +286,8 @@
                   @click="reuseHistoryAlert(item)"
                   title="Cargar este mensaje en el editor"
                 >
-                  ↻ Reutilizar
+                  <ArrowUturnLeftIcon class="w-3.5 h-3.5" />
+                  <span>Reutilizar</span>
                 </button>
               </td>
             </tr>
@@ -264,8 +300,13 @@
     <div v-if="showConfirmation" class="modal-backdrop" @click="showConfirmation = false">
       <div class="modal-card" @click.stop>
         <div class="modal-head" :class="'mhead-' + alertType">
-          <h4>{{ getTypeMeta(alertType).icon }} Confirmar Emisión de Alerta Global</h4>
-          <button type="button" class="btn-close-modal" @click="showConfirmation = false">✕</button>
+          <h4 class="inline-flex items-center gap-2">
+            <component :is="getTypeMeta(alertType).icon" class="w-5 h-5" />
+            <span>Confirmar Emisión de Alerta Global</span>
+          </h4>
+          <button type="button" class="btn-close-modal" @click="showConfirmation = false">
+            <XMarkIcon class="w-4 h-4" />
+          </button>
         </div>
 
         <div class="modal-body">
@@ -294,7 +335,8 @@
             @click="activateAlert"
             :disabled="submitting"
           >
-            {{ submitting ? '⏳ Activando...' : 'Sí, Activar Alerta Ahora' }}
+            <ArrowPathIcon v-if="submitting" class="w-4 h-4 animate-spin" />
+            <span>{{ submitting ? 'Activando...' : 'Sí, Activar Alerta Ahora' }}</span>
           </button>
         </div>
       </div>
@@ -303,10 +345,30 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, type Component } from 'vue'
 import { useNotifications } from '@/composables/useNotifications'
 import { useAuthStore } from '@/stores/auth'
 import { getApiBaseUrl } from '@/utils/api'
+import {
+  ArrowPathIcon,
+  ExclamationTriangleIcon,
+  CheckCircleIcon,
+  CheckIcon,
+  MegaphoneIcon,
+  BoltIcon,
+  ShieldExclamationIcon,
+  ChatBubbleLeftEllipsisIcon,
+  TvIcon,
+  LightBulbIcon,
+  ClipboardDocumentListIcon,
+  ArrowUturnLeftIcon,
+  XMarkIcon,
+  InformationCircleIcon,
+  CloudIcon,
+  TicketIcon,
+  WrenchScrewdriverIcon,
+  FireIcon
+} from '@heroicons/vue/24/outline'
 
 interface AlertItem {
   id: number
@@ -343,25 +405,25 @@ const previewClock = computed(() =>
 
 const severityOptions: Array<{
   value: 'emergency' | 'warning' | 'info'
-  icon: string
+  icon: Component
   label: string
   desc: string
 }> = [
   {
     value: 'emergency',
-    icon: '🚨',
+    icon: FireIcon,
     label: 'Emergencia',
     desc: 'Tormenta, evacuación o parada general'
   },
   {
     value: 'warning',
-    icon: '⚠️',
+    icon: ExclamationTriangleIcon,
     label: 'Advertencia',
     desc: 'Lluvia, retrasos o cambios importantes'
   },
   {
     value: 'info',
-    icon: 'ℹ️',
+    icon: InformationCircleIcon,
     label: 'Información',
     desc: 'Aviso general destacado para visitantes'
   }
@@ -370,7 +432,7 @@ const severityOptions: Array<{
 const alertTemplates = [
   {
     id: 'storm',
-    icon: '⛈️',
+    icon: BoltIcon,
     label: 'Tormenta eléctrica',
     type: 'emergency' as const,
     message:
@@ -378,7 +440,7 @@ const alertTemplates = [
   },
   {
     id: 'rain',
-    icon: '🌧️',
+    icon: CloudIcon,
     label: 'Lluvia / Meteorología',
     type: 'warning' as const,
     message:
@@ -386,7 +448,7 @@ const alertTemplates = [
   },
   {
     id: 'evacuation',
-    icon: '🚨',
+    icon: ShieldExclamationIcon,
     label: 'Evacuación preventiva',
     type: 'emergency' as const,
     message:
@@ -394,7 +456,7 @@ const alertTemplates = [
   },
   {
     id: 'capacity',
-    icon: '🎟️',
+    icon: TicketIcon,
     label: 'Aforo completo',
     type: 'info' as const,
     message:
@@ -402,7 +464,7 @@ const alertTemplates = [
   },
   {
     id: 'technical',
-    icon: '🔧',
+    icon: WrenchScrewdriverIcon,
     label: 'Incidencia técnica',
     type: 'warning' as const,
     message:
@@ -423,11 +485,11 @@ const getTypeMeta = (type: string) => {
   switch (type) {
     case 'emergency':
     case 'error':
-      return { icon: '🚨', label: 'Emergencia' }
+      return { icon: FireIcon, label: 'Emergencia' }
     case 'warning':
-      return { icon: '⚠️', label: 'Advertencia' }
+      return { icon: ExclamationTriangleIcon, label: 'Advertencia' }
     default:
-      return { icon: 'ℹ️', label: 'Información' }
+      return { icon: InformationCircleIcon, label: 'Información' }
   }
 }
 

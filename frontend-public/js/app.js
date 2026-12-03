@@ -380,7 +380,11 @@ class ShowsTrackClient {
         this.elements.showsTbody.innerHTML = `
             <tr>
                 <td colspan="4" style="text-align: center; padding: 4rem;">
-                    <div style="font-size: 3rem; margin-bottom: 1rem;">🎭</div>
+                    <div style="margin-bottom: 1.25rem; color: #8c6a38;">
+                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="width: 4.5rem; height: 4.5rem; display: inline-block;">
+                            <path d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 0 1 2.25-2.25h13.5A2.25 2.25 0 0 1 21 7.5v11.25m-18 0A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75m-18 0v-7.5A2.25 2.25 0 0 1 5.25 9h13.5A2.25 2.25 0 0 1 21 11.25v7.5" />
+                        </svg>
+                    </div>
                     <div style="font-size: 2rem; font-weight: 600; margin-bottom: 1rem;">
                         No hay espectáculos programados en este momento
                     </div>
