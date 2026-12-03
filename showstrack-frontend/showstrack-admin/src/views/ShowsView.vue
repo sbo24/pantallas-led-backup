@@ -48,9 +48,45 @@ const AVAILABLE_ICONS = [
   { filename: 'night-show.png', label: 'El Sueño de Toledo' }
 ]
 
+const DEFAULT_ICON_BY_NAME: Record<string, string> = {
+  'el último cantar': 'show-01.png',
+  'el ultimo cantar': 'show-01.png',
+  'a pluma y espada': 'show-02.png',
+  'allende la mar océana': 'show-03.png',
+  'allende la mar oceana': 'show-03.png',
+  'cetrería de reyes': 'show-04.png',
+  'cetreria de reyes': 'show-04.png',
+  'el misterio de sorbaces': 'show-05.png',
+  'el tambor de la libertad': 'show-06.png',
+  'el sueño de toledo': 'night-show.png',
+  'el sueno de toledo': 'night-show.png',
+  'la alegría de la navidad': 'show-04.png',
+  'la alegria de la navidad': 'show-04.png',
+  'mercadillo de navidad': 'show-04.png'
+}
+
+const resolveShowIconFilename = (show: Pick<Show, 'name' | 'selected_icon_filename'>): string => {
+  if (show.selected_icon_filename) return show.selected_icon_filename
+  const key = (show.name || '').normalize('NFC').trim().toLowerCase()
+  if (DEFAULT_ICON_BY_NAME[key]) return DEFAULT_ICON_BY_NAME[key]
+  if (key.includes('cantar')) return 'show-01.png'
+  if (key.includes('pluma') || key.includes('espada')) return 'show-02.png'
+  if (key.includes('allende') || key.includes('océana') || key.includes('oceana')) return 'show-03.png'
+  if (key.includes('cetrería') || key.includes('cetreria') || key.includes('navidad')) return 'show-04.png'
+  if (key.includes('sorbaces')) return 'show-05.png'
+  if (key.includes('tambor')) return 'show-06.png'
+  if (key.includes('sueño') || key.includes('sueno') || key.includes('toledo')) return 'night-show.png'
+  return ''
+}
+
 const getIconUrl = (filename?: string | null) => {
   if (!filename) return ''
   return `/assets/images/show-icons/${filename}`
+}
+
+const getShowIconUrl = (show: Pick<Show, 'name' | 'selected_icon_filename'>) => {
+  const filename = resolveShowIconFilename(show)
+  return filename ? `/assets/images/show-icons/${filename}` : ''
 }
 
 // ==========================================
@@ -157,7 +193,7 @@ const openEditModal = (show: Show) => {
     custom_lead_time_access_minutes: show.custom_lead_time_access_minutes ?? '',
     display_order: show.display_order ?? 1,
     is_visible: show.is_visible,
-    selected_icon_filename: show.selected_icon_filename || ''
+    selected_icon_filename: resolveShowIconFilename(show)
   }
   showFormModal.value = true
 }
@@ -458,8 +494,8 @@ onMounted(async () => {
             <!-- Icono -->
             <div class="w-14 h-14 rounded-xl bg-amber-50/70 border border-amber-200/70 flex items-center justify-center shrink-0 overflow-hidden">
               <img
-                v-if="show.selected_icon_filename"
-                :src="getIconUrl(show.selected_icon_filename)"
+                v-if="getShowIconUrl(show)"
+                :src="getShowIconUrl(show)"
                 :alt="show.name"
                 class="w-11 h-11 object-contain"
               />
