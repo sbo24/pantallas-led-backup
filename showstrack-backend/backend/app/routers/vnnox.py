@@ -33,6 +33,18 @@ router = APIRouter(
 )
 
 SCHEDULE_PLAN_KEY = "vnnox_schedule_plan"
+TIME_SYNC_CONFIG_KEY = "vnnox_time_sync_config"
+
+DEFAULT_TIME_SYNC_CONFIG: Dict[str, Any] = {
+    "enabled": True,
+    "sync_time": "06:00",
+    "server": "ntp1.aliyun.com",
+    "scope": "all_online",  # "all_online" | "plan_only"
+    "last_synced_at": None,
+    "last_synced_date": None,
+    "last_synced_count": 0,
+    "last_synced_by": None,
+}
 
 DEFAULT_SCHEDULE_PLAN: Dict[str, Any] = {
     "auto_sync_enabled": True,
@@ -265,6 +277,43 @@ class NtpSyncRequest(BaseModel):
     enable: bool = Field(True, description="Activar sincronización NTP automática en el reproductor")
 
 
+class TimeSyncConfigRequest(BaseModel):
+    enabled: bool = Field(True, description="Activar sincronización horaria automática diaria")
+    sync_time: str = Field("06:00", pattern=r"^\d{2}:\d{2}$", description="Hora diaria HH:MM (Europe/Madrid)")
+    server: Literal["ntp1.aliyun.com", "us.ntp.org.cn"] = Field("ntp1.aliyun.com")
+    scope: Literal["all_online", "plan_only"] = Field("all_online")
+
+
+async def _load_time_sync_config(db: AsyncSession) -> Dict[str, Any]:
+    stmt = select(GlobalSettings).where(GlobalSettings.key == TIME_SYNC_CONFIG_KEY)
+    res = await db.execute(stmt)
+    setting = res.scalar_one_or_none()
+    merged = dict(DEFAULT_TIME_SYNC_CONFIG)
+    if setting and isinstance(setting.value, dict):
+        merged.update(setting.value)
+    return merged
+
+
+async def _save_time_sync_config(db: AsyncSession, data: Dict[str, Any], updated_by: str) -> Dict[str, Any]:
+    stmt = select(GlobalSettings).where(GlobalSettings.key == TIME_SYNC_CONFIG_KEY)
+    res = await db.execute(stmt)
+    setting = res.scalar_one_or_none()
+    if setting:
+        setting.value = data
+        setting.updated_by = updated_by
+        setting.updated_at = func.now()
+    else:
+        setting = GlobalSettings(
+            key=TIME_SYNC_CONFIG_KEY,
+            value=data,
+            description="Configuración de sincronización horaria NTP automática de pantallas VNNOX",
+            updated_by=updated_by,
+        )
+        db.add(setting)
+    await db.commit()
+    return data
+
+
 class DayOverride(BaseModel):
     active: bool = True
     open_time: Optional[str] = None
@@ -434,10 +483,11 @@ async def permanent_suspend_vnnox_screens(
 @router.post("/sync-time")
 async def sync_vnnox_screens_time(
     request: NtpSyncRequest,
+    db: AsyncSession = Depends(get_db),
     current_user: Annotated[dict, Depends(get_current_active_user)] = None,
 ):
     """
-    Activa y fuerza la sincronización horaria NTP (es.pool.ntp.org) en las pantallas seleccionadas.
+    Activa y fuerza la sincronización horaria NTP (ntp1.aliyun.com) en las pantallas seleccionadas.
     """
     username = _extract_username(current_user)
     logger.info(
@@ -452,6 +502,15 @@ async def sync_vnnox_screens_time(
             server=request.server,
             enable=request.enable,
         )
+        # Registrar última sincronización en configuración
+        cfg = await _load_time_sync_config(db)
+        now_madrid = datetime.now(MADRID_TZ)
+        cfg["last_synced_at"] = now_madrid.isoformat()
+        cfg["last_synced_date"] = now_madrid.date().isoformat()
+        cfg["last_synced_count"] = len(request.player_ids)
+        cfg["last_synced_by"] = username
+        await _save_time_sync_config(db, cfg, username)
+
         return {
             "success": True,
             "message": f"Hora sincronizada por NTP (UTC -> zona horaria España) en {len(request.player_ids)} pantalla(s).",
@@ -461,6 +520,34 @@ async def sync_vnnox_screens_time(
         raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc))
     except VnnoxApiError as exc:
         raise HTTPException(status_code=exc.status_code, detail=str(exc))
+
+
+@router.get("/time-sync-config")
+async def get_vnnox_time_sync_config(
+    db: AsyncSession = Depends(get_db),
+    current_user: Annotated[dict, Depends(get_current_admin_user)] = None,
+):
+    """Obtener la configuración de sincronización horaria NTP automática de pantallas VNNOX."""
+    cfg = await _load_time_sync_config(db)
+    return {"success": True, "config": cfg}
+
+
+@router.put("/time-sync-config")
+async def update_vnnox_time_sync_config(
+    request: TimeSyncConfigRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: Annotated[dict, Depends(get_current_admin_user)] = None,
+):
+    """Actualizar la hora y opciones de sincronización horaria NTP automática de pantallas VNNOX."""
+    username = _extract_username(current_user)
+    cfg = await _load_time_sync_config(db)
+    cfg.update(request.model_dump())
+    saved = await _save_time_sync_config(db, cfg, username)
+    return {
+        "success": True,
+        "message": f"Sincronización horaria automática guardada ({saved['sync_time']})",
+        "config": saved,
+    }
 
 
 @router.get("/schedule-plan")
@@ -950,15 +1037,43 @@ async def vnnox_daily_sync_loop():
                             now_hhmm,
                         )
                         await sync_weekly_plan_to_vnnox(db, triggered_by="auto-scheduler")
+
+                    # Sincronización horaria NTP diaria configurable independientemente
+                    ts_cfg = await _load_time_sync_config(db)
+                    if (
+                        ts_cfg.get("enabled", True)
+                        and ts_cfg.get("last_synced_date") != today_str
+                        and now_hhmm >= (ts_cfg.get("sync_time") or "06:00")
+                    ):
                         try:
-                            await VnnoxService.sync_ntp_time(
-                                player_ids=plan.get("player_ids") or [],
-                                server="ntp1.aliyun.com",
-                                enable=True,
-                            )
-                            logger.info("[VNNOX Scheduler] Sincronización horaria NTP diaria enviada correctamente.")
+                            scope = ts_cfg.get("scope", "all_online")
+                            if scope == "plan_only":
+                                target_ids = list(plan.get("player_ids") or [])
+                            else:
+                                players_data = await VnnoxService.list_players(start=0, count=200)
+                                target_ids = [
+                                    p["player_id"]
+                                    for p in players_data.get("players", [])
+                                    if p.get("online")
+                                ]
+                            if target_ids:
+                                await VnnoxService.sync_ntp_time(
+                                    player_ids=target_ids,
+                                    server=ts_cfg.get("server") or "ntp1.aliyun.com",
+                                    enable=True,
+                                )
+                                ts_cfg["last_synced_at"] = now_madrid.isoformat()
+                                ts_cfg["last_synced_date"] = today_str
+                                ts_cfg["last_synced_count"] = len(target_ids)
+                                ts_cfg["last_synced_by"] = "auto-scheduler"
+                                await _save_time_sync_config(db, ts_cfg, "auto-scheduler")
+                                logger.info(
+                                    "[VNNOX Scheduler] Hora NTP sincronizada en %d pantalla(s) a las %s.",
+                                    len(target_ids),
+                                    now_hhmm,
+                                )
                         except Exception as ntp_exc:
-                            logger.warning("[VNNOX Scheduler] No se pudo enviar sincronización NTP diaria: %s", ntp_exc)
+                            logger.warning("[VNNOX Scheduler] Error en sincronización NTP automática: %s", ntp_exc)
         except Exception as exc:
             logger.error("[VNNOX Scheduler] Error en ciclo automático: %s", exc)
 
