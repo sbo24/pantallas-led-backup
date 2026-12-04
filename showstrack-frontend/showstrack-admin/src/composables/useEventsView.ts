@@ -230,7 +230,7 @@ export function useEventsView() {
     }
   }
 
-  const createOverride = async (event: any, status: 'CERRADO' | 'CANCELADO', reason: string) => {
+  const createOverride = async (event: any, status: 'ABIERTO' | 'CERRADO' | 'CANCELADO', reason: string) => {
     if (reason.length < 10) {
       showErrorToast('La razón debe tener al menos 10 caracteres')
       return false
@@ -247,6 +247,18 @@ export function useEventsView() {
       } else {
         showErrorToast(`Error al aplicar override: ${error.message}`)
       }
+      return false
+    }
+  }
+
+  const revertOverride = async (event: any) => {
+    try {
+      await eventsService.revertOverride(event.id.toString(), 'Restablecido a Programado por operador')
+      showSuccessToast(`Evento restablecido a Programado: ${event.show?.name || 'Evento'}`)
+      await loadTodayEvents()
+      return true
+    } catch (error: any) {
+      showErrorToast(`Error al restablecer evento: ${error.message || 'Error desconocido'}`)
       return false
     }
   }
@@ -279,8 +291,12 @@ export function useEventsView() {
     try {
       const result = await eventsService.applySelectedChanges(Array.from(selectedChanges.value))
       const appliedCount = result.affected_changes || result.applied_count || 0
+      const autoCleaned = result.details?.auto_cleaned || 0
       
-      if (appliedCount > 0) {
+      // Check if changes were auto-cleaned (duplicates detected)
+      if (autoCleaned > 0) {
+        showWarningToast(`No se aplicaron cambios - ${autoCleaned} eventos ya existen en la base de datos`)
+      } else if (appliedCount > 0) {
         showSuccessToast(`${appliedCount} cambios aplicados exitosamente`)
       } else {
         showWarningToast('No se aplicaron cambios - Los eventos ya existen en la base de datos')
@@ -361,7 +377,7 @@ export function useEventsView() {
     
     // Methods
     loadOperationMode, loadPendingChanges, loadImportHistory, loadTodayEvents,
-    executeSyncManual, cleanSkippedChanges, changeOperationMode, createOverride,
+    executeSyncManual, cleanSkippedChanges, changeOperationMode, createOverride, revertOverride,
     toggleChangeSelection, toggleAllChanges, applySelectedChanges, discardSelectedChanges,
     startAutoRefresh, stopAutoRefresh
   }

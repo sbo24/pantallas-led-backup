@@ -1,35 +1,7 @@
 import { useAuthStore } from '@/stores/auth'
+import { getApiBaseUrlWithLogging } from '@/utils/api'
 
-// Configuration API avec validation
-const getApiBaseUrl = (): string => {
-  const envUrl = import.meta.env.VITE_SHOWSTRACK_API_URL
-  const defaultUrl = 'http://localhost:8000'
-  
-  // En production, forcer la configuration d'une URL
-  if (import.meta.env.PROD && !envUrl) {
-    throw new Error(
-      'VITE_SHOWSTRACK_API_URL must be configured in production environment. ' +
-      'Please set this environment variable in your .env file.'
-    )
-  }
-  
-  // Validation de l'URL
-  const apiUrl = envUrl || defaultUrl
-  try {
-    new URL(apiUrl)
-  } catch {
-    throw new Error(`Invalid API URL: ${apiUrl}. Please check VITE_SHOWSTRACK_API_URL configuration.`)
-  }
-  
-  // Log en développement
-  if (import.meta.env.DEV) {
-    console.log(`[EventsService] Using API URL: ${apiUrl} ${envUrl ? '(from env)' : '(default)'}`) 
-  }
-  
-  return apiUrl
-}
-
-const API_BASE_URL = getApiBaseUrl()
+const API_BASE_URL = getApiBaseUrlWithLogging('EventsService')
 
 const getAuthHeaders = () => {
   const authStore = useAuthStore()
@@ -93,11 +65,24 @@ export const changeOperationMode = async (newMode: 'automatic' | 'manual') => {
   return res.json()
 }
 
-export const createOverride = async (eventId: string, status: 'CERRADO' | 'CANCELADO', reason: string) => {
+export const createOverride = async (eventId: string, status: 'ABIERTO' | 'CERRADO' | 'CANCELADO', reason: string) => {
   const res = await fetch(`${API_BASE_URL}/api/admin/events/${eventId}/override`, {
     method: 'PATCH',
     headers: getAuthHeaders(),
     body: JSON.stringify({ action: 'create', status, reason })
+  })
+  if (!res.ok) {
+    const errorData = await res.json().catch(() => ({ detail: res.statusText }))
+    throw new Error(errorData.detail || `HTTP ${res.status}: ${res.statusText}`)
+  }
+  return res.json()
+}
+
+export const revertOverride = async (eventId: string, reason: string) => {
+  const res = await fetch(`${API_BASE_URL}/api/admin/events/${eventId}/override`, {
+    method: 'PATCH',
+    headers: getAuthHeaders(),
+    body: JSON.stringify({ action: 'deactivate', reason })
   })
   if (!res.ok) {
     const errorData = await res.json().catch(() => ({ detail: res.statusText }))

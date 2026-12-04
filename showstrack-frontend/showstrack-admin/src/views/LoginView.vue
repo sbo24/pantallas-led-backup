@@ -33,8 +33,8 @@ const handleLogin = async (event: Event) => {
     })
     
     if (success) {
-      // Redirect to dashboard on successful login
-      router.push('/dashboard')
+      // Redirect according to user role
+      router.push(authStore.isCecom ? '/operator' : '/dashboard')
     } else {
       errorMessage.value = authStore.error || 'Error al iniciar sesión'
     }

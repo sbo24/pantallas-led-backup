@@ -90,7 +90,9 @@ class ShowBasicInfo(BaseModel):
     """Schema básico para información de Show en Event"""
     id: int
     name: str
-    
+    custom_lead_time_access_minutes: Optional[int] = None
+    custom_lead_time_finalized_minutes: Optional[int] = None
+
     model_config = {
         "from_attributes": True
     }
@@ -181,7 +183,7 @@ class EventListResponse(BaseModel):
 class OverrideRequest(BaseModel):
     """Schema para request de override"""
     action: str = Field(..., description="Acción: 'create' o 'deactivate'")
-    status: Optional[str] = Field(None, description="Estado del override: 'CERRADO' o 'CANCELADO'")
+    status: Optional[str] = Field(None, description="Estado del override: 'ABIERTO', 'CERRADO' o 'CANCELADO'")
     reason: Optional[str] = Field(None, min_length=10, max_length=500, description="Razón del override")
     
     model_config = {

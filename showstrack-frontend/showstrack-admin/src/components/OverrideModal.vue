@@ -7,7 +7,19 @@
         <p><strong>Espectáculo:</strong> {{ selectedEvent.show?.name || 'N/A' }}</p>
         <p><strong>Hora:</strong> {{ selectedEvent.start_time || 'N/A' }}</p>
         <p><strong>Estado Actual:</strong> {{ selectedEvent.calculated_status || 'N/A' }}</p>
-        <p><strong>Nuevo Estado:</strong> <span class="font-bold text-red-600">{{ overrideStatus }}</span></p>
+        <p>
+          <strong>Nuevo Estado:</strong>
+          <span
+            :class="[
+              'font-bold ml-1',
+              overrideStatus === 'ABIERTO' ? 'text-emerald-600' :
+              overrideStatus === 'CANCELADO' ? 'text-amber-600' :
+              'text-red-600'
+            ]"
+          >
+            {{ overrideStatus }}
+          </span>
+        </p>
       </div>
 
       <div class="mb-4">
@@ -31,9 +43,14 @@
           @click="$emit('confirm', reason)"
           variant="primary"
           :disabled="reason.length < 10"
-          class="flex-1 bg-red-600 hover:bg-red-700"
+          :class="[
+            'flex-1',
+            overrideStatus === 'ABIERTO' ? 'bg-emerald-600 hover:bg-emerald-700' :
+            overrideStatus === 'CANCELADO' ? 'bg-amber-600 hover:bg-amber-700' :
+            'bg-red-600 hover:bg-red-700'
+          ]"
         >
-          Confirmar Override
+          Confirmar {{ overrideStatus }}
         </BaseButton>
       </div>
     </div>
@@ -47,7 +64,7 @@ import BaseButton from '@/components/BaseButton.vue'
 interface Props {
   show: boolean
   selectedEvent: any
-  overrideStatus: 'CERRADO' | 'CANCELADO'
+  overrideStatus: 'ABIERTO' | 'CERRADO' | 'CANCELADO'
 }
 
 const props = defineProps<Props>()

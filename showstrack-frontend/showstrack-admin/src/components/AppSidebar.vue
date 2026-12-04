@@ -7,8 +7,9 @@
 
     <!-- Navigation -->
     <nav class="mt-6 flex-1 space-y-2 px-3">
-      <!-- Dashboard -->
+      <!-- Dashboard (Admin) -->
       <router-link
+        v-if="authStore.isAdmin"
         to="/dashboard"
         class="group flex items-center px-3 py-2.5 text-sm font-medium rounded-md"
         :class="isCurrentRoute('/dashboard') ? activeClasses : inactiveClasses"
@@ -17,8 +18,8 @@
         Dashboard
       </router-link>
 
-      <!-- Shows Section -->
-      <Disclosure as="div" class="space-y-1" v-slot="{ open }">
+      <!-- Shows Section (Admin) -->
+      <Disclosure v-if="authStore.isAdmin" as="div" class="space-y-1" v-slot="{ open }">
         <DisclosureButton
           class="group w-full flex items-center pl-3 pr-2 py-2.5 text-left text-sm font-medium rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
           :class="isCurrentRoute('/shows') || isCurrentRoute('/events') ? activeClasses : inactiveClasses"
@@ -48,8 +49,9 @@
         </DisclosurePanel>
       </Disclosure>
 
-      <!-- Alerts -->
+      <!-- Alerts (Admin) -->
       <router-link
+        v-if="authStore.isAdmin"
         to="/alerts"
         class="group flex items-center px-3 py-2.5 text-sm font-medium rounded-md"
         :class="isCurrentRoute('/alerts') ? activeClasses : inactiveClasses"
@@ -64,8 +66,40 @@
         </span>
       </router-link>
 
-      <!-- Settings -->
+      <!-- Operator View -->
       <router-link
+        to="/operator"
+        class="group flex items-center px-3 py-2.5 text-sm font-medium rounded-md"
+        :class="isCurrentRoute('/operator') ? activeClasses : inactiveClasses"
+      >
+        <ComputerDesktopIcon class="mr-3 h-5 w-5 flex-shrink-0" />
+        Vista de Operador
+      </router-link>
+
+      <!-- VNNOX Screens -->
+      <router-link
+        to="/vnnox"
+        class="group flex items-center px-3 py-2.5 text-sm font-medium rounded-md"
+        :class="isCurrentRoute('/vnnox') ? activeClasses : inactiveClasses"
+      >
+        <TvIcon class="mr-3 h-5 w-5 flex-shrink-0" />
+        Pantallas VNNOX
+      </router-link>
+
+      <!-- VNNOX Schedule Plan (Admin) -->
+      <router-link
+        v-if="authStore.isAdmin"
+        to="/vnnox-schedule"
+        class="group flex items-center px-3 py-2.5 text-sm font-medium rounded-md"
+        :class="isCurrentRoute('/vnnox-schedule') ? activeClasses : inactiveClasses"
+      >
+        <CalendarDaysIcon class="mr-3 h-5 w-5 flex-shrink-0" />
+        Plan de Pantallas
+      </router-link>
+
+      <!-- Settings (Admin) -->
+      <router-link
+        v-if="authStore.isAdmin"
         to="/settings"
         class="group flex items-center px-3 py-2.5 text-sm font-medium rounded-md"
         :class="isCurrentRoute('/settings') ? activeClasses : inactiveClasses"
@@ -99,7 +133,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+// import { computed } from 'vue' // No usado por ahora
 import { useRoute } from 'vue-router'
 import { Disclosure, DisclosureButton, DisclosurePanel } from '@headlessui/vue'
 import {
@@ -108,7 +142,10 @@ import {
   ExclamationTriangleIcon,
   Cog6ToothIcon,
   UserIcon,
-  ChevronRightIcon
+  ChevronRightIcon,
+  ComputerDesktopIcon,
+  TvIcon,
+  CalendarDaysIcon
 } from '@heroicons/vue/24/outline'
 import { useAuthStore } from '@/stores/auth'
 import { useAlertsStore } from '@/stores/alerts'

@@ -3,11 +3,11 @@ Router de administración para Shows y Events
 """
 from typing import Annotated, Optional
 from datetime import date
-from fastapi import APIRouter, Depends, HTTPException, status, Query
+from fastapi import APIRouter, Depends, HTTPException, status, Query, File, UploadFile
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database.session import get_db
-from app.dependencies import get_current_active_user
+from app.dependencies import get_current_active_user, require_admin_or_cecom_custom_message
 from app.services.show_service import ShowService
 from app.services.event_service import EventService
 from app.services.alert_service import AlertService
@@ -58,7 +58,9 @@ from app.schemas.import_sync import (
     SyncExecuteResponse,
     SyncApplyRequest,
     SyncDiscardRequest,
-    SyncActionResponse
+    SyncActionResponse,
+    FileStoreRequest,
+    FileStoreResponse
 )
 # Dashboard imports temporarily removed to fix circular imports
 # from app.schemas.dashboard import (
@@ -68,7 +70,11 @@ from app.schemas.import_sync import (
 # )
 from app.models.user import User
 
-router = APIRouter(prefix="/api/admin", tags=["Administration"])
+router = APIRouter(
+    prefix="/api/admin",
+    tags=["Administration"],
+    dependencies=[Depends(require_admin_or_cecom_custom_message)],
+)
 
 
 # ===== SHOWS ENDPOINTS =====
@@ -281,7 +287,9 @@ async def get_events(
             "updated_at": event.updated_at,
             "show": {
                 "id": event.show.id,
-                "name": event.show.name
+                "name": event.show.name,
+                "custom_lead_time_access_minutes": event.show.custom_lead_time_access_minutes,
+                "custom_lead_time_finalized_minutes": event.show.custom_lead_time_finalized_minutes
             },
             "override": None,
             "calculated_status": await EventService.calculate_event_status(event, db)
@@ -763,6 +771,181 @@ async def update_venue_hours(
         )
 
 
+# ===== CUSTOM MESSAGE ENDPOINTS =====
+
+@router.get("/config/custom-message")
+async def get_custom_message(
+    current_user: Annotated[User, Depends(get_current_active_user)],
+    db: AsyncSession = Depends(get_db)
+):
+    """
+    Get current custom message for public displays.
+    
+    **Returns**: Current custom message or null if none set.
+    
+    **Requiere autenticación JWT**
+    """
+    try:
+        config_service = ConfigService(db)
+        custom_message = await config_service.get_custom_message()
+        return {
+            "custom_message": custom_message,
+            "has_message": custom_message is not None
+        }
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Error getting custom message: {str(e)}"
+        )
+
+
+@router.put("/config/custom-message", response_model=ConfigurationChangeResponse)
+async def update_custom_message(
+    message_data: dict,
+    current_user: Annotated[User, Depends(get_current_active_user)],
+    db: AsyncSession = Depends(get_db)
+):
+    """
+    Update custom message for public displays.
+    
+    **Body**: {"message": "Texto del mensaje" | null}
+    
+    **Requiere autenticación JWT**
+    """
+    try:
+        # Extract message from request body
+        message = message_data.get("message")
+        
+        # Validate message length if provided
+        if message and len(message) > 100:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Message cannot exceed 100 characters"
+            )
+        
+        config_service = ConfigService(db)
+        change_response = await config_service.update_custom_message(
+            message=message,
+            updated_by=current_user.username
+        )
+        return change_response
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Error updating custom message: {str(e)}"
+        )
+
+
+# ===== SLIDES ROTATION ENDPOINTS =====
+
+@router.get("/config/slides")
+async def get_slides_configuration(
+    current_user: Annotated[User, Depends(get_current_active_user)],
+    db: AsyncSession = Depends(get_db)
+):
+    """
+    Get current slides rotation configuration for public displays.
+    """
+    try:
+        config_service = ConfigService(db)
+        slides_config = await config_service.get_slides_config()
+        return {
+            "success": True,
+            "data": slides_config
+        }
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Error getting slides config: {str(e)}"
+        )
+
+
+@router.put("/config/slides", response_model=ConfigurationChangeResponse)
+async def update_slides_configuration(
+    slides_data: dict,
+    current_user: Annotated[User, Depends(get_current_active_user)],
+    db: AsyncSession = Depends(get_db)
+):
+    """
+    Update slides rotation configuration for public displays.
+    """
+    try:
+        config_service = ConfigService(db)
+        change_response = await config_service.update_slides_config(
+            slides_data=slides_data,
+            updated_by=current_user.username
+        )
+        return change_response
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Error updating slides config: {str(e)}"
+        )
+
+
+@router.post("/config/slides/upload")
+async def upload_slide_image(
+    file: UploadFile = File(...)
+):
+    """
+    Subir una nueva imagen para las diapositivas de las pantallas públicas.
+    Guarda automáticamente tanto en frontend-public como en showstrack-admin/public.
+    """
+    import os
+    import re
+    from pathlib import Path
+    import uuid
+
+    try:
+        # Validar extensión
+        ext = Path(file.filename or "").suffix.lower()
+        if ext not in [".jpg", ".jpeg", ".png", ".webp"]:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Formato de imagen no válido. Solo se admiten JPG, PNG y WEBP."
+            )
+
+        # Generar nombre de archivo seguro y único
+        raw_stem = Path(file.filename or "diapositiva").stem
+        safe_stem = re.sub(r"[^a-zA-Z0-9_\-]", "_", raw_stem)
+        unique_id = uuid.uuid4().hex[:6]
+        safe_filename = f"{safe_stem}_{unique_id}{ext}"
+
+        dest_dirs = [
+            Path("/workspace/frontend-public/assets/images/slides"),
+            Path("/workspace/showstrack-frontend/showstrack-admin/public/assets/images/slides")
+        ]
+
+        content = await file.read()
+        if len(content) > 15 * 1024 * 1024:  # 15MB limit
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="La imagen no puede superar los 15MB."
+            )
+
+        for d in dest_dirs:
+            d.mkdir(parents=True, exist_ok=True)
+            target_file = d / safe_filename
+            with open(target_file, "wb") as f:
+                f.write(content)
+
+        return {
+            "success": True,
+            "filename": safe_filename,
+            "image_url": f"/assets/images/slides/{safe_filename}",
+            "size_bytes": len(content)
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Error al subir imagen: {str(e)}"
+        )
+
+
 # ===== IMPORT/SYNC SYSTEM ENDPOINTS =====
 
 @router.post("/import", response_model=ImportResponse, status_code=status.HTTP_201_CREATED)
@@ -887,6 +1070,57 @@ async def get_import_history(
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Error getting import history: {str(e)}"
+        )
+
+
+@router.post("/import/store-file", response_model=FileStoreResponse)
+async def store_import_file(
+    file_request: FileStoreRequest,
+    current_user: Annotated[User, Depends(get_current_active_user)],
+    db: AsyncSession = Depends(get_db)
+):
+    """
+    Guardar archivo de importación en servidor para auditoría y logs.
+    
+    **Auditoría de Archivos**: Guarda físicamente el archivo JSON en el servidor cuando:
+    - El archivo es válido (se guardará antes de auto-importar)
+    - El archivo tiene warnings (se guardará antes de pedir confirmación)
+    - El archivo tiene errores graves NO se guarda (se desecha)
+    
+    **Casos de uso:**
+    - Archivo válido → Se guarda automáticamente → Se importa → Usuario ve resumen
+    - Archivo con warnings → Se guarda → Usuario confirma → Se importa o cancela
+    - Archivo con errores → NO se guarda → Usuario ve errores → Solo puede cancelar
+    
+    **Requiere autenticación JWT**
+    """
+    try:
+        # Solo guardamos archivos válidos o con warnings, NO los que tienen errores graves
+        if file_request.validation_status == "errors":
+            return FileStoreResponse(
+                success=False,
+                message="Archivo con errores no se guarda en servidor - se descarta automáticamente",
+                file_path=None,
+                file_size=None,
+                stored_at=None,
+                validation_result=None
+            )
+        
+        # Guardar archivo físicamente
+        store_result = await ImportService.store_file_for_audit(
+            db=db,
+            import_data=file_request.data,
+            original_filename=file_request.filename,
+            validation_status=file_request.validation_status,
+            user_id=current_user.username
+        )
+        
+        return store_result
+        
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Error storing import file: {str(e)}"
         )
 
 
