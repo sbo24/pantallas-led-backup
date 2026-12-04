@@ -265,8 +265,8 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="min-h-screen bg-slate-50/70 p-4 sm:p-6">
-    <div class="max-w-5xl mx-auto space-y-6">
+  <div class="min-h-screen w-full bg-slate-50/70 p-4 sm:p-6">
+    <div class="w-full space-y-6">
 
       <!-- Cabecera -->
       <div class="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
