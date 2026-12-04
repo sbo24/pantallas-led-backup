@@ -423,6 +423,18 @@ class VnnoxService:
         payload = {
             "playerIds": player_ids,
             "schedules": schedules,
+            "autoProfile": {
+                "failValue": 50,
+                "segments": [
+                    {"environmentBrightness": 500, "screenBrightness": 20, "id": 0},
+                    {"environmentBrightness": 1200, "screenBrightness": 30, "id": 1},
+                    {"environmentBrightness": 2000, "screenBrightness": 40, "id": 2},
+                    {"environmentBrightness": 5000, "screenBrightness": 60, "id": 3},
+                    {"environmentBrightness": 8000, "screenBrightness": 80, "id": 4},
+                    {"environmentBrightness": 12000, "screenBrightness": 90, "id": 5},
+                    {"environmentBrightness": 30000, "screenBrightness": 100, "id": 6},
+                ],
+            },
         }
 
         try:

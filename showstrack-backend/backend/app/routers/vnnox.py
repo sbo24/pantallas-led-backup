@@ -707,6 +707,7 @@ async def apply_vnnox_brightness_schedule(
             "endDate": "2035-12-31",
             "weekDays": [0, 1, 2, 3, 4, 5, 6],
             "execTime": f"{slot.time}:00",
+            "type": 1,
             "value": int(slot.value),
         }
         for slot in active_slots
