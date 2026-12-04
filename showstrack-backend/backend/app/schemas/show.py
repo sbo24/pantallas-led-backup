@@ -15,6 +15,7 @@ class ShowBase(BaseModel):
     display_order: int = Field(1, ge=0, le=100, description="Orden de visualización")
     custom_lead_time_access_minutes: Optional[int] = Field(None, ge=0, le=120, description="Tiempo de apertura personalizado")
     custom_lead_time_finalized_minutes: Optional[int] = Field(None, ge=0, le=60, description="Tiempo de finalización personalizado")
+    selected_icon_filename: Optional[str] = Field(None, max_length=255, description="Nombre de archivo del icono del espectáculo")
 
 
 class ShowCreate(ShowBase):
@@ -46,6 +47,7 @@ class ShowUpdate(BaseModel):
     display_order: Optional[int] = Field(None, ge=0, le=100)
     custom_lead_time_access_minutes: Optional[int] = Field(None, ge=0, le=120)
     custom_lead_time_finalized_minutes: Optional[int] = Field(None, ge=0, le=60)
+    selected_icon_filename: Optional[str] = Field(None, max_length=255)
     
     model_config = {
         "json_schema_extra": {

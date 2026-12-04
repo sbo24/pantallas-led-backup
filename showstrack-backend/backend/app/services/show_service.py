@@ -168,6 +168,7 @@ class ShowService:
                 "display_order": row.Show.display_order,
                 "custom_lead_time_access_minutes": row.Show.custom_lead_time_access_minutes,
                 "custom_lead_time_finalized_minutes": row.Show.custom_lead_time_finalized_minutes,
+                "selected_icon_filename": row.Show.selected_icon_filename,
                 "created_at": row.Show.created_at,
                 "updated_at": row.Show.updated_at,
                 "current_events_count": row.current_events_count

@@ -126,6 +126,7 @@ async def get_shows(
                 display_order=show_dict["display_order"],
                 custom_lead_time_access_minutes=show_dict["custom_lead_time_access_minutes"],
                 custom_lead_time_finalized_minutes=show_dict["custom_lead_time_finalized_minutes"],
+                selected_icon_filename=show_dict.get("selected_icon_filename"),
                 created_at=show_dict["created_at"],
                 updated_at=show_dict["updated_at"],
                 current_events_count=show_dict["current_events_count"]

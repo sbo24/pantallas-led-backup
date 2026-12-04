@@ -28,6 +28,9 @@ class Show(Base, BaseModel):
     # Lead times personalizados (NULL = usar globales)
     custom_lead_time_access_minutes = Column(Integer)
     custom_lead_time_finalized_minutes = Column(Integer)
+
+    # Icono personalizado en pantallas públicas (NULL = automático por nombre)
+    selected_icon_filename = Column(String(255), nullable=True)
     
     # Timestamps
     created_at = Column(DateTime(timezone=True), server_default=func.now())
