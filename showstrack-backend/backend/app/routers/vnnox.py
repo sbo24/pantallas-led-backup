@@ -354,7 +354,7 @@ async def _save_brightness_config(db: AsyncSession, data: Dict[str, Any], update
 async def _resolve_target_players_by_scope(db: AsyncSession, scope: str, explicit_ids: Optional[List[str]] = None) -> List[str]:
     if explicit_ids:
         return list(explicit_ids)
-    players_data = await VnnoxService.get_players(start=0, count=200)
+    players_data = await VnnoxService.get_players(start=0, count=100)
     online_ids = [p["player_id"] for p in players_data.get("players", []) if p.get("online")]
     if scope == "plan_only":
         plan = await _load_plan(db)
@@ -1239,7 +1239,7 @@ async def vnnox_daily_sync_loop():
                             if scope == "plan_only":
                                 target_ids = list(plan.get("player_ids") or [])
                             else:
-                                players_data = await VnnoxService.get_players(start=0, count=200)
+                                players_data = await VnnoxService.get_players(start=0, count=100)
                                 target_ids = [
                                     p["player_id"]
                                     for p in players_data.get("players", [])
