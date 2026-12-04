@@ -84,7 +84,7 @@ async def get_shows(
     current_user: Annotated[User, Depends(get_current_active_user)],
     db: AsyncSession = Depends(get_db),
     page: int = Query(1, ge=1, description="Página"),
-    size: int = Query(50, ge=1, le=100, description="Elementos por página"),
+    size: int = Query(500, ge=1, le=500, description="Elementos por página"),
     visible_only: bool = Query(False, description="Solo shows visibles"),
     search: Optional[str] = Query(None, description="Buscar en nombre")
 ):
@@ -248,7 +248,7 @@ async def get_events(
     current_user: Annotated[User, Depends(get_current_active_user)],
     db: AsyncSession = Depends(get_db),
     page: int = Query(1, ge=1, description="Página"),
-    size: int = Query(50, ge=1, le=100, description="Elementos por página"),
+    size: int = Query(500, ge=1, le=500, description="Elementos por página"),
     date_from: Optional[date] = Query(None, description="Fecha desde"),
     date_to: Optional[date] = Query(None, description="Fecha hasta"),
     show_id: Optional[int] = Query(None, description="Filtrar por show"),
