@@ -15,7 +15,8 @@ import {
   SunIcon,
   MoonIcon,
   CloudArrowUpIcon,
-  InformationCircleIcon
+  InformationCircleIcon,
+  TvIcon
 } from '@heroicons/vue/24/outline'
 
 const authStore = useAuthStore()
@@ -27,6 +28,8 @@ const syncingNow = ref(false)
 const savingBrightness = ref(false)
 const applyingBrightness = ref(false)
 const applyingRealtimeBrightness = ref(false)
+const savingMaxShows = ref(false)
+const maxShowsDisplay = ref(5)
 
 // Configuración NTP Pantallas VNNOX
 const timeSync = ref({
@@ -89,9 +92,10 @@ const formatDateTime = (iso?: string | null) => {
 const loadConfig = async () => {
   loading.value = true
   try {
-    const [tsRes, brRes] = await Promise.all([
+    const [tsRes, brRes, globRes] = await Promise.all([
       fetch(`${getApiBaseUrl()}/api/admin/vnnox/time-sync-config`, { headers: getAuthHeaders() }),
-      fetch(`${getApiBaseUrl()}/api/admin/vnnox/brightness-config`, { headers: getAuthHeaders() })
+      fetch(`${getApiBaseUrl()}/api/admin/vnnox/brightness-config`, { headers: getAuthHeaders() }),
+      fetch(`${getApiBaseUrl()}/api/admin/config/global`, { headers: getAuthHeaders() })
     ])
     if (tsRes.ok) {
       const data = await tsRes.json()
@@ -108,11 +112,39 @@ const loadConfig = async () => {
         }
       }
     }
+    if (globRes.ok) {
+      const gData = await globRes.json()
+      if (typeof gData?.display?.max_shows_display === 'number') {
+        maxShowsDisplay.value = gData.display.max_shows_display
+      }
+    }
   } catch (err) {
     console.error('Error cargando configuración:', err)
     showErrorToast('Error al cargar la configuración')
   } finally {
     loading.value = false
+  }
+}
+
+const saveMaxShowsDisplay = async () => {
+  savingMaxShows.value = true
+  try {
+    const res = await fetch(`${getApiBaseUrl()}/api/admin/config/global`, {
+      method: 'PUT',
+      headers: getAuthHeaders(),
+      body: JSON.stringify({
+        display: {
+          max_shows_display: Number(maxShowsDisplay.value)
+        }
+      })
+    })
+    const data = await res.json().catch(() => ({}))
+    if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`)
+    showSuccessToast(`Pantallas públicas actualizadas: mostrarán hasta ${maxShowsDisplay.value} espectáculos a la vez`)
+  } catch (err: any) {
+    showErrorToast(err?.message || 'No se pudo guardar el número de espectáculos')
+  } finally {
+    savingMaxShows.value = false
   }
 }
 
@@ -278,7 +310,7 @@ onMounted(async () => {
             <span>Configuración del Sistema</span>
           </h1>
           <p class="mt-1 text-sm text-slate-500">
-            Sincronización horaria automática y control de brillo (Día / Tarde / Noche) de las pantallas LED.
+            Sincronización horaria automática, control de brillo (Día / Tarde / Noche) y visualización en pantallas LED.
           </p>
         </div>
 
@@ -615,6 +647,67 @@ onMounted(async () => {
                 <span>{{ applyingBrightness ? 'Enviando...' : 'Enviar Programación a VNNOX' }}</span>
               </button>
             </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Espectáculos Simultáneos en Pantalla Pública -->
+      <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+        <div class="px-5 py-4 border-b border-slate-100 flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
+            <TvIcon class="w-5 h-5" />
+          </div>
+          <div>
+            <h2 class="text-base font-bold text-slate-900">Espectáculos Simultáneos en Pantalla Pública</h2>
+            <p class="text-xs text-slate-500">
+              Elige cuántas filas de espectáculos aparecen a la vez en las pantallas LED (se ajusta el tamaño de letra automáticamente).
+            </p>
+          </div>
+        </div>
+
+        <div class="p-5 space-y-4">
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <button
+              v-for="opt in [
+                { value: 4, title: '4 espectáculos', desc: 'Letra extra grande' },
+                { value: 5, title: '5 espectáculos', desc: 'Recomendado (512×256)' },
+                { value: 6, title: '6 espectáculos', desc: 'Compacto (ideal Navidad)' },
+                { value: 7, title: '7 espectáculos', desc: 'Máxima densidad' }
+              ]"
+              :key="opt.value"
+              type="button"
+              @click="maxShowsDisplay = opt.value"
+              :class="[
+                'text-left p-3.5 rounded-xl border-2 transition',
+                maxShowsDisplay === opt.value
+                  ? 'border-indigo-600 bg-indigo-50/70 shadow-sm'
+                  : 'border-slate-200 bg-white hover:border-slate-300'
+              ]"
+            >
+              <div class="flex items-center justify-between">
+                <span class="text-sm font-bold text-slate-900">{{ opt.title }}</span>
+                <span
+                  v-if="maxShowsDisplay === opt.value"
+                  class="w-2.5 h-2.5 rounded-full bg-indigo-600"
+                ></span>
+              </div>
+              <div class="text-[11px] text-slate-500 mt-1">{{ opt.desc }}</div>
+            </button>
+          </div>
+
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-3 border-t border-slate-100">
+            <span class="text-xs text-slate-500">
+              Se aplica automáticamente a todas las pantallas LED en menos de 30 segundos (sin reiniciar).
+            </span>
+            <button
+              type="button"
+              @click="saveMaxShowsDisplay"
+              :disabled="savingMaxShows"
+              class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700 transition disabled:opacity-50"
+            >
+              <BookmarkSquareIcon class="w-4 h-4" />
+              <span>{{ savingMaxShows ? 'Guardando...' : 'Guardar Límite de Espectáculos' }}</span>
+            </button>
           </div>
         </div>
       </div>

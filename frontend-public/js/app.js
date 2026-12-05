@@ -292,7 +292,16 @@ class ShowsTrackClient {
             return na.localeCompare(nb);
         });
 
-        const displayShows = sorted.slice(0, CONFIG.MAX_SHOWS_DISPLAYED);
+        // Obtener límite dinámico desde backend (Configuración -> max_shows_display)
+        const maxShows = Number(this.currentData?.metadata?.max_shows_display) || CONFIG.MAX_SHOWS_DISPLAYED;
+        const displayShows = sorted.slice(0, maxShows);
+
+        // Ajustar densidad de tabla si se muestran 6 o 7 filas en pantalla 2:1 (512x256)
+        const tableEl = this.elements.showsTbody?.closest('table');
+        if (tableEl) {
+            tableEl.classList.toggle('compact-6', displayShows.length === 6);
+            tableEl.classList.toggle('compact-7', displayShows.length >= 7);
+        }
 
         const rows = displayShows.map((show, index) => {
             const showName = show.show_name || show.name || 'Show desconocido';

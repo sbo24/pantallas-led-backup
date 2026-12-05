@@ -800,3 +800,38 @@ body {
   vertical-align: middle;
   padding-top: clamp(4px, 1.5vw, 22px);
 }/* padding-top eliminado: desalineaba la columna izquierda respecto a hora/estado/siguiente */
+
+/* Ajuste automático cuando Configuración solicita 6 o 7 espectáculos simultáneos (formato 2:1 / 512x256) */
+.shows-table.compact-6 tbody tr {
+    height: 12.2vh;
+}
+.shows-table.compact-6 .show-name,
+.shows-table.compact-6 .show-time,
+.shows-table.compact-6 .show-next {
+    font-size: 4.5vh;
+}
+.shows-table.compact-6 .show-icon {
+    width: 6.2vh;
+    height: 6.2vh;
+}
+.shows-table.compact-6 .show-status {
+    font-size: 3.6vh;
+    padding: 0.4vh 1.6vh;
+}
+
+.shows-table.compact-7 tbody tr {
+    height: 10.4vh;
+}
+.shows-table.compact-7 .show-name,
+.shows-table.compact-7 .show-time,
+.shows-table.compact-7 .show-next {
+    font-size: 3.9vh;
+}
+.shows-table.compact-7 .show-icon {
+    width: 5.4vh;
+    height: 5.4vh;
+}
+.shows-table.compact-7 .show-status {
+    font-size: 3.1vh;
+    padding: 0.3vh 1.4vh;
+}

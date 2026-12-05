@@ -236,15 +236,19 @@ async def get_public_schedules(
     result = await db.execute(stmt)
     active_alert = result.scalar_one_or_none()
     
-    # Get custom message for displays
+    # Get custom message and max_shows_display for displays
     custom_message = None
+    max_shows_display = 5
     try:
         from app.services.config_service import ConfigService
         config_service = ConfigService(db)
         custom_message = await config_service.get_custom_message()
+        global_cfg = await config_service.get_global_config()
+        if global_cfg and global_cfg.display and global_cfg.display.max_shows_display:
+            max_shows_display = int(global_cfg.display.max_shows_display)
     except Exception as e:
-        print(f"Warning: Error getting custom message: {e}")
-        # Continue without custom message
+        print(f"Warning: Error getting display config: {e}")
+        # Continue with defaults
     
     # Si hay alerta activa, cambiar modo de visualización
     if active_alert:
@@ -270,6 +274,7 @@ async def get_public_schedules(
         "shows": shows_with_events_list,
         "metadata": {
             "total_shows": len(shows_with_events_list),
+            "max_shows_display": max_shows_display,
             "refresh_interval_seconds": 30,
             "cache_expires_at": (current_time.replace(second=0, microsecond=0) + 
                                  timedelta(minutes=1)).isoformat(),
