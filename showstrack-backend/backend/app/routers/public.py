@@ -47,27 +47,12 @@ async def get_public_schedules(
         # Utiliser un décalage d'un jour robuste
         date_to = date_param + timedelta(days=1)
     
-    # Obtener shows visibles
+    # Obtener shows visibles (controlado directamente desde Gestión de Shows con is_visible=True)
     shows, _ = await ShowService.get_shows(
         db=db,
         visible_only=True,
         limit=100  # Límite alto para pantallas públicas
     )
-    
-    # Lista blanca estricta de los 6 espectáculos oficiales autorizados para pantallas públicas
-    ALLOWED_SHOW_KEYWORDS = [
-        "el sueño de toledo",
-        "el último cantar",
-        "cetrería de reyes",
-        "el misterio de sorbaces",
-        "a pluma y espada",
-        "el tambor de la libertad"
-    ]
-    
-    shows = [
-        s for s in shows 
-        if any(kw in s.name.lower() for kw in ALLOWED_SHOW_KEYWORDS)
-    ]
     
     # Obtener eventos para los shows visibles
     show_ids = [show.id for show in shows]
