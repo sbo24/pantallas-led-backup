@@ -155,6 +155,17 @@ class ShowService:
         # Obtener datos con paginación
         query = query.order_by(Show.display_order, Show.id).offset(skip).limit(limit)
         result = await db.execute(query)
+
+        # Contar pases de HOY (Europe/Madrid) por show
+        from datetime import datetime
+        from zoneinfo import ZoneInfo
+        today_madrid = datetime.now(ZoneInfo("Europe/Madrid")).date()
+        today_counts_res = await db.execute(
+            select(ScheduledEvent.show_id, func.count(ScheduledEvent.id))
+            .where(ScheduledEvent.event_date == today_madrid)
+            .group_by(ScheduledEvent.show_id)
+        )
+        today_counts_map = {row[0]: row[1] for row in today_counts_res.all()}
         
         # Convertir a lista de diccionarios
         shows_with_count = []
@@ -171,7 +182,8 @@ class ShowService:
                 "selected_icon_filename": row.Show.selected_icon_filename,
                 "created_at": row.Show.created_at,
                 "updated_at": row.Show.updated_at,
-                "current_events_count": row.current_events_count
+                "current_events_count": row.current_events_count,
+                "today_events_count": today_counts_map.get(row.Show.id, 0)
             }
             shows_with_count.append(show_dict)
         

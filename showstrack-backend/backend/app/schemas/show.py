@@ -70,6 +70,7 @@ class ShowResponse(ShowBase):
     
     # Campos calculados
     current_events_count: Optional[int] = Field(None, description="Cantidad de eventos actuales")
+    today_events_count: Optional[int] = Field(0, description="Cantidad de pases programados hoy")
     
     model_config = {
         "from_attributes": True,

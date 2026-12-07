@@ -123,14 +123,17 @@ const showsEnriched = computed(() => {
   const today = new Date().toISOString().split('T')[0]
   return shows.value
     .map((show) => {
-      let todayPasses = 0
-      if (show.current_pass && show.current_pass.event_date === today) todayPasses++
-      if (
-        show.next_pass &&
-        show.next_pass.event_date === today &&
-        (!show.current_pass || show.next_pass.start_time !== show.current_pass.start_time)
-      ) {
-        todayPasses++
+      const apiTodayCount = (show as any).today_events_count
+      let todayPasses = typeof apiTodayCount === 'number' ? apiTodayCount : 0
+      if (todayPasses === 0) {
+        if (show.current_pass && show.current_pass.event_date === today) todayPasses++
+        if (
+          show.next_pass &&
+          show.next_pass.event_date === today &&
+          (!show.current_pass || show.next_pass.start_time !== show.current_pass.start_time)
+        ) {
+          todayPasses++
+        }
       }
       return {
         ...show,
