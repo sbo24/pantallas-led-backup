@@ -135,9 +135,13 @@ const showsEnriched = computed(() => {
           todayPasses++
         }
       }
+      const apiTodayTimes: string[] = Array.isArray((show as any).today_pass_times)
+        ? (show as any).today_pass_times
+        : []
       return {
         ...show,
-        todayPasses
+        todayPasses,
+        todayPassTimes: apiTodayTimes
       }
     })
     .sort((a, b) => {
@@ -553,8 +557,11 @@ onMounted(async () => {
                   ]"
                 >
                   <CalendarDaysIcon class="w-3.5 h-3.5" />
-                  <span>
-                    {{ show.todayPasses > 0 ? `${show.todayPasses} pase(s) hoy` : 'Sin pases hoy' }}
+                  <span v-if="show.todayPasses > 0">
+                    {{ show.todayPasses }} pase(s) hoy<template v-if="show.todayPassTimes.length > 0">: {{ show.todayPassTimes.join(' · ') }}</template>
+                  </span>
+                  <span v-else>
+                    Sin pases hoy
                   </span>
                 </span>
               </div>

@@ -71,6 +71,7 @@ class ShowResponse(ShowBase):
     # Campos calculados
     current_events_count: Optional[int] = Field(None, description="Cantidad de eventos actuales")
     today_events_count: Optional[int] = Field(0, description="Cantidad de pases programados hoy")
+    today_pass_times: List[str] = Field(default_factory=list, description="Horas HH:MM de los pases de hoy")
     
     model_config = {
         "from_attributes": True,

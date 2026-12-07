@@ -130,7 +130,8 @@ async def get_shows(
                 created_at=show_dict["created_at"],
                 updated_at=show_dict["updated_at"],
                 current_events_count=show_dict["current_events_count"],
-                today_events_count=show_dict.get("today_events_count", 0)
+                today_events_count=show_dict.get("today_events_count", 0),
+                today_pass_times=show_dict.get("today_pass_times", [])
             )
             shows_data.append(show_response)
     

@@ -156,20 +156,23 @@ class ShowService:
         query = query.order_by(Show.display_order, Show.id).offset(skip).limit(limit)
         result = await db.execute(query)
 
-        # Contar pases de HOY (Europe/Madrid) por show
+        # Obtener pases de HOY (Europe/Madrid) por show (tanto visibles como ocultos)
         from datetime import datetime
         from zoneinfo import ZoneInfo
         today_madrid = datetime.now(ZoneInfo("Europe/Madrid")).date()
-        today_counts_res = await db.execute(
-            select(ScheduledEvent.show_id, func.count(ScheduledEvent.id))
+        today_events_res = await db.execute(
+            select(ScheduledEvent.show_id, ScheduledEvent.start_time)
             .where(ScheduledEvent.event_date == today_madrid)
-            .group_by(ScheduledEvent.show_id)
+            .order_by(ScheduledEvent.start_time)
         )
-        today_counts_map = {row[0]: row[1] for row in today_counts_res.all()}
+        today_times_map: dict[int, List[str]] = {}
+        for sid, st in today_events_res.all():
+            today_times_map.setdefault(sid, []).append(st.strftime("%H:%M"))
         
         # Convertir a lista de diccionarios
         shows_with_count = []
         for row in result:
+            times_today = today_times_map.get(row.Show.id, [])
             show_dict = {
                 "id": row.Show.id,
                 "name": row.Show.name,
@@ -183,7 +186,8 @@ class ShowService:
                 "created_at": row.Show.created_at,
                 "updated_at": row.Show.updated_at,
                 "current_events_count": row.current_events_count,
-                "today_events_count": today_counts_map.get(row.Show.id, 0)
+                "today_events_count": len(times_today),
+                "today_pass_times": times_today,
             }
             shows_with_count.append(show_dict)
         
