@@ -28,10 +28,22 @@
           class="btn-secondary inline-flex items-center gap-1.5"
           :disabled="isSaving || isApplying"
           @click="savePlanOnly"
+          title="Guarda el plan en ShowsTrack sin enviarlo todavía a VNNOX"
         >
           <ArrowPathIcon v-if="isSaving" class="w-4 h-4 animate-spin" />
           <BookmarkSquareIcon v-else class="w-4 h-4" />
           <span>{{ isSaving ? 'Guardando...' : 'Guardar' }}</span>
+        </button>
+        <button
+          type="button"
+          class="btn-save-sync inline-flex items-center gap-1.5"
+          :disabled="isSaving || isApplying || selectedPlayerIds.length === 0 || weeklyGroupedRules.length === 0"
+          @click="openApplyModal"
+          title="Guarda el plan completo en ShowsTrack y sincroniza los próximos 7 días con VNNOX en un paso"
+        >
+          <ArrowPathIcon v-if="isApplying" class="w-4 h-4 animate-spin" />
+          <CheckCircleIcon v-else class="w-4 h-4" />
+          <span>{{ isApplying ? 'Guardando y sincronizando...' : 'Guardar y Sincronizar' }}</span>
         </button>
         <button
           type="button"
@@ -547,6 +559,7 @@ import {
   DocumentArrowDownIcon,
   ArrowPathIcon,
   BookmarkSquareIcon,
+  CheckCircleIcon,
   CloudArrowUpIcon,
   TvIcon,
   PowerIcon,
@@ -1193,6 +1206,27 @@ onMounted(async () => {
   font-size: 0.8125rem;
   font-weight: 800;
   cursor: pointer;
+}
+
+.btn-save-sync {
+  padding: 0.5rem 1rem;
+  border-radius: 0.5rem;
+  border: none;
+  background: #059669;
+  color: white;
+  font-size: 0.8125rem;
+  font-weight: 800;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.btn-save-sync:hover:not(:disabled) {
+  background: #047857;
+}
+
+.btn-save-sync:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 .btn-primary:hover:not(:disabled) {
