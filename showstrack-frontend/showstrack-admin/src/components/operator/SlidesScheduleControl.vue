@@ -568,7 +568,7 @@
         </a>
 
         <button 
-          @click="saveConfiguration" 
+          @click="requestSaveConfiguration" 
           :disabled="isSaving" 
           class="btn-save-master inline-flex items-center gap-1.5"
         >
@@ -593,6 +593,18 @@
         </div>
       </div>
     </div>
+    <!-- Modal de confirmación de acciones críticas -->
+    <ConfirmActionModal
+      :is-open="confirmState.open"
+      :title="confirmState.title"
+      :message="confirmState.message"
+      :details="confirmState.details"
+      :confirm-text="confirmState.confirmText"
+      :variant="confirmState.variant"
+      :loading="isSaving"
+      @confirm="executeConfirmAction"
+      @cancel="confirmState.open = false"
+    />
   </div>
 </template>
 
@@ -601,6 +613,7 @@ import { ref, computed, onMounted } from 'vue'
 import { useNotifications } from '@/composables'
 import { useAuthStore } from '@/stores/auth'
 import { getApiBaseUrl } from '@/utils/api'
+import ConfirmActionModal from '@/components/ConfirmActionModal.vue'
 import {
   ArrowPathIcon,
   PauseCircleIcon,
@@ -998,11 +1011,59 @@ const onFileSelected = async (event: Event) => {
   }
 }
 
-// Eliminar una imagen de la rotación
+// Modal de confirmación para eliminar imagen o guardar programación
+const confirmState = ref({
+  open: false,
+  title: '',
+  message: '',
+  details: '',
+  confirmText: 'Confirmar',
+  variant: 'warning' as 'danger' | 'warning' | 'info' | 'success',
+  onConfirm: null as null | (() => void | Promise<void>)
+})
+
+const executeConfirmAction = async () => {
+  const fn = confirmState.value.onConfirm
+  if (!fn) {
+    confirmState.value.open = false
+    return
+  }
+  await fn()
+  confirmState.value.open = false
+}
+
+// Eliminar una imagen de la rotación (con confirmación)
 const removeItem = (index: number) => {
   const item = imageItems.value[index]
-  imageItems.value.splice(index, 1)
-  showSuccessToast(`Eliminado: ${item.title}`)
+  if (!item) return
+  confirmState.value = {
+    open: true,
+    title: 'Eliminar imagen de la rotación',
+    message: `¿Seguro que quieres quitar "${item.title || 'esta imagen'}" de la rotación?`,
+    details: 'Recuerda pulsar "Guardar Toda la Programación" después si deseas aplicar el cambio en las pantallas públicas.',
+    confirmText: 'Sí, eliminar',
+    variant: 'danger',
+    onConfirm: () => {
+      imageItems.value.splice(index, 1)
+      showSuccessToast(`Eliminado: ${item.title}`)
+    }
+  }
+}
+
+const requestSaveConfiguration = () => {
+  confirmState.value = {
+    open: true,
+    title: 'Guardar programación de pantallas',
+    message: config.value.enabled
+      ? '¿Aplicar esta programación de rotación e imágenes en todas las pantallas públicas?'
+      : 'La rotación está PAUSADA. ¿Guardar así (solo se verá el horario en pantalla)?',
+    details: `Horario Iframe: ${scheduleConfig.value.enabled ? 'Activo' : 'Desactivado'} · Imágenes activas: ${enabledImagesCount.value} de ${imageItems.value.length}.`,
+    confirmText: 'Sí, guardar y aplicar',
+    variant: config.value.enabled ? 'info' : 'warning',
+    onConfirm: async () => {
+      await saveConfiguration()
+    }
+  }
 }
 
 // Formatear días de la semana legibles para exportación

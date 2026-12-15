@@ -6,6 +6,7 @@ import { ref, onMounted } from 'vue'
 import { useAuthStore } from '@/stores/auth'
 import { useNotifications } from '@/composables'
 import { getApiBaseUrl } from '@/utils/api'
+import ConfirmActionModal from '@/components/ConfirmActionModal.vue'
 import {
   Cog6ToothIcon,
   ClockIcon,
@@ -30,6 +31,74 @@ const applyingBrightness = ref(false)
 const applyingRealtimeBrightness = ref(false)
 const savingMaxShows = ref(false)
 const maxShowsDisplay = ref(5)
+
+const confirmModal = ref({
+  open: false,
+  title: '',
+  message: '',
+  details: '',
+  confirmText: 'Confirmar',
+  variant: 'warning' as 'danger' | 'warning' | 'info' | 'success',
+  loading: false,
+  action: null as null | (() => Promise<void>)
+})
+
+const executeConfirmModal = async () => {
+  if (!confirmModal.value.action) {
+    confirmModal.value.open = false
+    return
+  }
+  confirmModal.value.loading = true
+  try {
+    await confirmModal.value.action()
+    confirmModal.value.open = false
+  } finally {
+    confirmModal.value.loading = false
+  }
+}
+
+const requestRunTimeSyncNow = () => {
+  confirmModal.value = {
+    open: true,
+    title: 'Sincronizar hora en pantallas LED',
+    message: '¿Enviar sincronización horaria NTP ahora mismo a las pantallas LED seleccionadas?',
+    details: `Alcance: ${timeSync.value.scope === 'all_online' ? 'Todas las conectadas' : 'Solo Plan de Pantallas'} · Servidor: ${timeSync.value.server}.`,
+    confirmText: 'Sí, sincronizar hora',
+    variant: 'info',
+    loading: false,
+    action: runTimeSyncNow
+  }
+}
+
+const requestApplyBrightnessSchedule = () => {
+  const activeCount = brightnessConfig.value.slots.filter((s) => s.enabled).length
+  confirmModal.value = {
+    open: true,
+    title: 'Enviar programación de brillo a VNNOX',
+    message: `¿Enviar estas ${activeCount} franja(s) de brillo automático a VNNOX?`,
+    details: 'Esto sobrescribirá la programación de brillo actual en las pantallas LED conectadas según el alcance elegido.',
+    confirmText: 'Sí, enviar a VNNOX',
+    variant: 'warning',
+    loading: false,
+    action: applyBrightnessSchedule
+  }
+}
+
+const requestApplyRealtimeBrightness = (value?: number) => {
+  const targetVal = typeof value === 'number' ? value : realtimeBrightness.value
+  confirmModal.value = {
+    open: true,
+    title: `Aplicar brillo al ${targetVal}% ahora`,
+    message: `¿Cambiar inmediatamente el brillo de las pantallas LED al ${targetVal}%?`,
+    details: `Se aplicará en tiempo real a: ${brightnessConfig.value.scope === 'all_online' ? 'Todas las pantallas conectadas' : 'Solo las del Plan de Pantallas'}.`,
+    confirmText: `Sí, poner al ${targetVal}%`,
+    variant: 'warning',
+    loading: false,
+    action: async () => {
+      await applyRealtimeBrightness(targetVal)
+    }
+  }
+}
 
 // Configuración NTP Pantallas VNNOX
 const timeSync = ref({
@@ -342,7 +411,7 @@ onMounted(async () => {
 
           <button
             type="button"
-            @click="runTimeSyncNow"
+            @click="requestRunTimeSyncNow"
             :disabled="syncingNow"
             class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700 shadow-sm transition disabled:opacity-50 shrink-0"
           >
@@ -483,7 +552,7 @@ onMounted(async () => {
               <div class="flex flex-wrap items-center gap-1.5">
                 <button
                   type="button"
-                  @click="applyRealtimeBrightness(85)"
+                  @click="requestApplyRealtimeBrightness(85)"
                   :disabled="applyingRealtimeBrightness"
                   class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-amber-200 bg-amber-50 text-amber-800 text-xs font-semibold hover:bg-amber-100 transition disabled:opacity-50"
                 >
@@ -492,7 +561,7 @@ onMounted(async () => {
                 </button>
                 <button
                   type="button"
-                  @click="applyRealtimeBrightness(50)"
+                  @click="requestApplyRealtimeBrightness(50)"
                   :disabled="applyingRealtimeBrightness"
                   class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-orange-200 bg-orange-50 text-orange-800 text-xs font-semibold hover:bg-orange-100 transition disabled:opacity-50"
                 >
@@ -500,7 +569,7 @@ onMounted(async () => {
                 </button>
                 <button
                   type="button"
-                  @click="applyRealtimeBrightness(25)"
+                  @click="requestApplyRealtimeBrightness(25)"
                   :disabled="applyingRealtimeBrightness"
                   class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-indigo-200 bg-indigo-50 text-indigo-800 text-xs font-semibold hover:bg-indigo-100 transition disabled:opacity-50"
                 >
@@ -527,7 +596,7 @@ onMounted(async () => {
 
               <button
                 type="button"
-                @click="applyRealtimeBrightness()"
+                @click="requestApplyRealtimeBrightness()"
                 :disabled="applyingRealtimeBrightness"
                 class="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800 transition disabled:opacity-50 shrink-0"
               >
@@ -638,7 +707,7 @@ onMounted(async () => {
               </button>
               <button
                 type="button"
-                @click="applyBrightnessSchedule"
+                @click="requestApplyBrightnessSchedule"
                 :disabled="applyingBrightness || savingBrightness"
                 class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700 shadow-sm transition disabled:opacity-50"
               >
@@ -713,5 +782,17 @@ onMounted(async () => {
       </div>
 
     </div>
+
+    <ConfirmActionModal
+      :is-open="confirmModal.open"
+      :title="confirmModal.title"
+      :message="confirmModal.message"
+      :details="confirmModal.details"
+      :confirm-text="confirmModal.confirmText"
+      :variant="confirmModal.variant"
+      :loading="confirmModal.loading"
+      @confirm="executeConfirmModal"
+      @cancel="confirmModal.open = false"
+    />
   </div>
 </template>

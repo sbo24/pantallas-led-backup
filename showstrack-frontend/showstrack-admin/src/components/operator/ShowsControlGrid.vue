@@ -107,7 +107,7 @@
 
           <button 
             v-if="show.hasOverride || show.current_pass?.status === 'CANCELADO' || show.current_pass?.status === 'CERRADO'"
-            @click="revertToProgramado(show)"
+            @click="requestRevertToProgramado(show)"
             class="control-btn program-btn inline-flex items-center gap-1.5"
             title="Quitar estado manual y volver al horario automático"
           >
@@ -140,6 +140,19 @@
       @close="closeOverrideModal"
       @confirm="confirmOverride"
     />
+
+    <!-- Modal de confirmación para Eliminar Pase / Volver a Auto -->
+    <ConfirmActionModal
+      :is-open="confirmModal.open"
+      :title="confirmModal.title"
+      :message="confirmModal.message"
+      :details="confirmModal.details"
+      :confirm-text="confirmModal.confirmText"
+      :variant="confirmModal.variant"
+      :loading="confirmModal.loading"
+      @confirm="executeConfirmModal"
+      @cancel="confirmModal.open = false"
+    />
   </div>
 </template>
 
@@ -147,6 +160,7 @@
 import { ref, onMounted, watch, computed } from 'vue'
 import { useNotifications } from '@/composables'
 import OverrideModal from '@/components/OverrideModal.vue'
+import ConfirmActionModal from '@/components/ConfirmActionModal.vue'
 import * as eventsService from '@/services/eventsService'
 import {
   ArrowPathIcon,
@@ -276,7 +290,32 @@ const selectedEventForModal = computed(() => {
 // Composables
 const { showSuccessToast, showErrorToast } = useNotifications()
 
-const deletePassQuick = async (show: Show) => {
+const confirmModal = ref({
+  open: false,
+  title: '',
+  message: '',
+  details: '',
+  confirmText: 'Confirmar',
+  variant: 'danger' as 'danger' | 'warning' | 'info' | 'success',
+  loading: false,
+  action: null as null | (() => Promise<void>)
+})
+
+const executeConfirmModal = async () => {
+  if (!confirmModal.value.action) {
+    confirmModal.value.open = false
+    return
+  }
+  confirmModal.value.loading = true
+  try {
+    await confirmModal.value.action()
+    confirmModal.value.open = false
+  } finally {
+    confirmModal.value.loading = false
+  }
+}
+
+const deletePassQuick = (show: Show) => {
   const eventId = show.event_id || show.current_pass?.event_id
   if (!eventId) {
     showErrorToast('No se puede eliminar pase: evento no disponible')
@@ -284,14 +323,38 @@ const deletePassQuick = async (show: Show) => {
   }
   const startTime = show.current_pass?.start_time || ''
   const showName = show.name || 'este espectáculo'
-  const confirmed = window.confirm(`¿Estás seguro de eliminar el pase de las ${startTime} de "${showName}"?\n\n- Permanecerá CERRADO incluso al recargar datos de la API.\n- Podrás reabrirlo cuando quieras con el botón "Poner en Programado".`)
-  if (confirmed) {
-    try {
-      await eventsService.createOverride(eventId.toString(), 'CERRADO', 'Pase eliminado manualmente por operador')
-      showSuccessToast(`Pase de las ${startTime} eliminado (cerrado) correctamente`)
-      emit('overrideApplied', { showId: show.id, status: 'CERRADO', reason: 'Pase eliminado por operador' })
-    } catch (error: any) {
-      showErrorToast(`Error al eliminar pase: ${error.message || 'Error desconocido'}`)
+  confirmModal.value = {
+    open: true,
+    title: 'Eliminar pase de pantallas',
+    message: `¿Seguro que quieres eliminar el pase de las ${startTime} de "${showName}"?`,
+    details: 'Permanecerá CERRADO incluso al recargar datos de la API. Podrás devolverlo al horario normal cuando quieras con el botón "Auto".',
+    confirmText: 'Sí, eliminar pase',
+    variant: 'danger',
+    loading: false,
+    action: async () => {
+      try {
+        await eventsService.createOverride(eventId.toString(), 'CERRADO', 'Pase eliminado manualmente por operador')
+        showSuccessToast(`Pase de las ${startTime} eliminado (cerrado) correctamente`)
+        emit('overrideApplied', { showId: show.id, status: 'CERRADO', reason: 'Pase eliminado por operador' })
+      } catch (error: any) {
+        showErrorToast(`Error al eliminar pase: ${error.message || 'Error desconocido'}`)
+      }
+    }
+  }
+}
+
+const requestRevertToProgramado = (show: Show) => {
+  const startTime = show.current_pass?.start_time || ''
+  confirmModal.value = {
+    open: true,
+    title: 'Volver a modo automático',
+    message: `¿Quitar el estado manual del pase de las ${startTime} de "${show.name}"?`,
+    details: 'El pase volverá a calcularse automáticamente según la hora del parque.',
+    confirmText: 'Sí, pasar a Auto',
+    variant: 'info',
+    loading: false,
+    action: async () => {
+      await revertToProgramado(show)
     }
   }
 }

@@ -5,6 +5,7 @@
 import { computed, ref, onMounted } from 'vue'
 import { useShows, useNotifications } from '@/composables'
 import BaseModal from '@/components/BaseModal.vue'
+import ConfirmActionModal from '@/components/ConfirmActionModal.vue'
 import type { Show } from '@/types'
 import { apiPost, apiPut } from '@/services/api/client'
 import {
@@ -115,6 +116,10 @@ const form = ref({
 // Modal Eliminar
 const showDeleteModal = ref(false)
 const deletingShow = ref<Show | null>(null)
+
+// Modal Confirmar cambio de visibilidad ("En pantalla")
+const showToggleModal = ref(false)
+const togglingShow = ref<Show | null>(null)
 
 // ==========================================
 // COMPUTED
@@ -258,7 +263,15 @@ const handleSaveShow = async () => {
   }
 }
 
-const handleToggleVisibility = async (show: Show) => {
+const requestToggleVisibility = (show: Show) => {
+  if (togglingId.value === show.id) return
+  togglingShow.value = show
+  showToggleModal.value = true
+}
+
+const confirmToggleVisibility = async () => {
+  if (!togglingShow.value) return
+  const show = togglingShow.value
   if (togglingId.value === show.id) return
   togglingId.value = show.id
   const nextVisible = !show.is_visible
@@ -276,6 +289,8 @@ const handleToggleVisibility = async (show: Show) => {
         ? `"${show.name}" ahora es visible en pantallas`
         : `"${show.name}" ocultado de las pantallas`
     )
+    showToggleModal.value = false
+    togglingShow.value = null
   } catch (error) {
     console.error('Error cambiando visibilidad:', error)
     showErrorToast('No se pudo cambiar la visibilidad del espectáculo')
@@ -573,7 +588,7 @@ onMounted(async () => {
             <!-- Interruptor directo de visibilidad -->
             <button
               type="button"
-              @click="handleToggleVisibility(show)"
+              @click="requestToggleVisibility(show)"
               :disabled="togglingId === show.id"
               class="flex items-center gap-2.5 px-3 py-1.5 rounded-xl border border-slate-200 hover:bg-slate-50 transition disabled:opacity-50"
               :title="show.is_visible ? 'Pulsar para ocultar en pantallas' : 'Pulsar para mostrar en pantallas'"
@@ -761,6 +776,23 @@ onMounted(async () => {
         </div>
       </form>
     </BaseModal>
+
+    <!-- Modal Confirmación Visibilidad ("En pantalla") -->
+    <ConfirmActionModal
+      :is-open="showToggleModal"
+      :title="togglingShow?.is_visible ? 'Ocultar espectáculo de pantallas' : 'Mostrar espectáculo en pantallas'"
+      :message="togglingShow?.is_visible
+        ? `¿Seguro que quieres desactivar &quot;${togglingShow?.name}&quot; de las pantallas públicas?`
+        : `¿Seguro que quieres activar &quot;${togglingShow?.name}&quot; para que aparezca en las pantallas públicas?`"
+      :details="togglingShow?.is_visible
+        ? 'Dejará de mostrarse en los tótems LED en menos de 30 segundos. Podrás volver a activarlo cuando quieras.'
+        : 'Si tiene pases programados hoy, empezará a mostrarse en las pantallas LED automáticamente.'"
+      :confirm-text="togglingShow?.is_visible ? 'Sí, ocultar' : 'Sí, mostrar'"
+      :variant="togglingShow?.is_visible ? 'warning' : 'success'"
+      :loading="togglingId !== null"
+      @confirm="confirmToggleVisibility"
+      @cancel="showToggleModal = false; togglingShow = null"
+    />
 
     <!-- Modal Confirmación Eliminar -->
     <BaseModal

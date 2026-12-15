@@ -204,7 +204,7 @@
                 <div class="message-actions">
                   <span class="char-count">{{ customMessage.length }}/100</span>
                   <BaseButton 
-                    @click="saveCustomMessage"
+                    @click="showPublishMessageModal = true"
                     :disabled="!customMessage.trim()"
                     variant="primary"
                     size="sm"
@@ -225,6 +225,17 @@
         </template>
       </div>
     </div>
+
+    <ConfirmActionModal
+      :is-open="showPublishMessageModal"
+      title="Publicar mensaje en pantallas LED"
+      :message="`¿Publicar el siguiente mensaje en el pie de todas las pantallas públicas?\n\n&quot;${customMessage.trim()}&quot;`"
+      details="Se mostrará a los visitantes en todas las pantallas públicas del parque en menos de 30 segundos."
+      confirm-text="Sí, publicar mensaje"
+      variant="info"
+      @confirm="confirmPublishMessage"
+      @cancel="showPublishMessageModal = false"
+    />
   </div>
 </template>
 
@@ -237,6 +248,7 @@ import ClockDisplay from '@/components/operator/ClockDisplay.vue'
 import ShowsControlGrid from '@/components/operator/ShowsControlGrid.vue'
 import SlidesScheduleControl from '@/components/operator/SlidesScheduleControl.vue'
 import BaseButton from '@/components/BaseButton.vue'
+import ConfirmActionModal from '@/components/ConfirmActionModal.vue'
 import {
   Squares2X2Icon,
   ComputerDesktopIcon,
@@ -261,6 +273,12 @@ const activeTab = ref<'shows' | 'slides'>('shows')
 const layoutMode = ref<'split' | 'controls_only' | 'preview_only'>('split')
 const demoMode = ref(false)
 const customMessage = ref('')
+const showPublishMessageModal = ref(false)
+
+const confirmPublishMessage = async () => {
+  showPublishMessageModal.value = false
+  await saveCustomMessage()
+}
 
 // Mensajes predeterminados rápidos (máx. 100 caracteres)
 const presetMessages = [

@@ -13,6 +13,7 @@ import BaseModal from '@/components/BaseModal.vue'
 import FileUpload from '@/components/FileUpload.vue'
 import OverrideModal from '@/components/OverrideModal.vue'
 import ChangePreviewModal from '@/components/ChangePreviewModal.vue'
+import ConfirmActionModal from '@/components/ConfirmActionModal.vue'
 import {
   CheckCircleIcon,
   ExclamationTriangleIcon,
@@ -134,14 +135,97 @@ const confirmOverride = async (reason: string) => {
   if (success) showOverrideModal.value = false
 }
 
-const deletePassQuick = async (event: any) => {
+const confirmDialog = ref({
+  open: false,
+  title: '',
+  message: '',
+  details: '',
+  confirmText: 'Confirmar',
+  variant: 'warning' as 'danger' | 'warning' | 'info' | 'success',
+  loading: false,
+  action: null as null | (() => Promise<void>)
+})
+
+const executeConfirmDialog = async () => {
+  if (!confirmDialog.value.action) {
+    confirmDialog.value.open = false
+    return
+  }
+  confirmDialog.value.loading = true
+  try {
+    await confirmDialog.value.action()
+    confirmDialog.value.open = false
+  } finally {
+    confirmDialog.value.loading = false
+  }
+}
+
+const deletePassQuick = (event: any) => {
   const showName = getEventShowName(event)
   const startTime = formatTime(event.start_time)
-  const confirmed = window.confirm(
-    `¿Quitar el pase de las ${startTime} de "${showName}"?\n\n• Permanecerá CERRADO aunque se recarguen datos de la API.\n• Podrás reabrirlo cuando quieras con el botón "Reabrir".`
-  )
-  if (confirmed) {
-    await createOverride(event, 'CERRADO', 'Pase eliminado manualmente por operador')
+  confirmDialog.value = {
+    open: true,
+    title: 'Quitar pase de pantallas',
+    message: `¿Seguro que quieres quitar el pase de las ${startTime} de "${showName}"?`,
+    details: 'Permanecerá CERRADO aunque se recarguen datos de la API. Podrás devolverlo al horario normal con el botón "Auto".',
+    confirmText: 'Sí, quitar pase',
+    variant: 'danger',
+    loading: false,
+    action: async () => {
+      await createOverride(event, 'CERRADO', 'Pase eliminado manualmente por operador')
+    }
+  }
+}
+
+const requestRevertOverride = (event: any) => {
+  const showName = getEventShowName(event)
+  const startTime = formatTime(event.start_time)
+  confirmDialog.value = {
+    open: true,
+    title: 'Volver a horario automático',
+    message: `¿Restablecer el pase de las ${startTime} de "${showName}" al modo automático?`,
+    details: 'Se eliminará el estado manual y volverá a calcularse según la hora del parque.',
+    confirmText: 'Sí, pasar a Auto',
+    variant: 'info',
+    loading: false,
+    action: async () => {
+      await revertOverride(event)
+    }
+  }
+}
+
+const requestChangeOperationMode = (mode: 'automatic' | 'manual') => {
+  if (operationMode.value === mode) return
+  confirmDialog.value = {
+    open: true,
+    title: mode === 'automatic' ? 'Activar Modo Automático' : 'Activar Modo Manual',
+    message: mode === 'automatic'
+      ? '¿Cambiar la sincronización de horarios a Modo Automático?'
+      : '¿Cambiar la sincronización de horarios a Modo Manual (Revisión)?',
+    details: mode === 'automatic'
+      ? 'Los nuevos horarios de la API se publicarán automáticamente en las pantallas.'
+      : 'Los nuevos cambios de la API quedarán retenidos hasta que los apruebes manualmente.',
+    confirmText: mode === 'automatic' ? 'Sí, pasar a Automático' : 'Sí, pasar a Manual',
+    variant: mode === 'automatic' ? 'success' : 'warning',
+    loading: false,
+    action: async () => {
+      await changeOperationMode(mode)
+    }
+  }
+}
+
+const requestDiscardSelected = () => {
+  confirmDialog.value = {
+    open: true,
+    title: 'Descartar cambios pendientes',
+    message: `¿Seguro que quieres descartar ${selectedChangesCount.value} cambio(s) seleccionado(s)?`,
+    details: 'Estos cambios no se aplicarán a los horarios de las pantallas públicas.',
+    confirmText: 'Sí, descartar',
+    variant: 'danger',
+    loading: false,
+    action: async () => {
+      await discardSelectedChanges()
+    }
   }
 }
 
@@ -648,7 +732,7 @@ onMounted(async () => {
               <button
                 v-if="getEventStatus(ev) === 'CERRADO' || getEventStatus(ev) === 'CANCELADO' || ev.override?.is_active"
                 type="button"
-                @click="revertOverride(ev)"
+                @click="requestRevertOverride(ev)"
                 class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700 transition shadow-sm"
                 title="Quitar estado manual y volver al horario automático"
               >
@@ -684,7 +768,7 @@ onMounted(async () => {
           <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
             <button
               type="button"
-              @click="operationMode !== 'automatic' && changeOperationMode('automatic')"
+              @click="requestChangeOperationMode('automatic')"
               :class="[
                 'text-left p-4 rounded-xl border-2 transition flex items-start gap-3',
                 operationMode === 'automatic'
@@ -713,7 +797,7 @@ onMounted(async () => {
 
             <button
               type="button"
-              @click="operationMode !== 'manual' && changeOperationMode('manual')"
+              @click="requestChangeOperationMode('manual')"
               :class="[
                 'text-left p-4 rounded-xl border-2 transition flex items-start gap-3',
                 operationMode === 'manual'
@@ -779,7 +863,7 @@ onMounted(async () => {
 
               <BaseButton
                 v-if="hasSelectedChanges"
-                @click="discardSelectedChanges"
+                @click="requestDiscardSelected"
                 :loading="selectiveActionInProgress"
                 variant="outline"
                 size="sm"
@@ -920,6 +1004,18 @@ onMounted(async () => {
       :show="showPreviewModal"
       :selectedChange="selectedChange"
       @close="showPreviewModal = false"
+    />
+
+    <ConfirmActionModal
+      :is-open="confirmDialog.open"
+      :title="confirmDialog.title"
+      :message="confirmDialog.message"
+      :details="confirmDialog.details"
+      :confirm-text="confirmDialog.confirmText"
+      :variant="confirmDialog.variant"
+      :loading="confirmDialog.loading"
+      @confirm="executeConfirmDialog"
+      @cancel="confirmDialog.open = false"
     />
 
     <!-- Modal Importar JSON -->

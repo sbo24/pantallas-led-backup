@@ -46,7 +46,7 @@
           type="button"
           class="btn-deactivate-top"
           :disabled="submitting"
-          @click="deactivateAlert"
+          @click="showDeactivateConfirm = true"
         >
           <CheckIcon v-if="!submitting" class="w-4 h-4" />
           <ArrowPathIcon v-else class="w-4 h-4 animate-spin" />
@@ -79,7 +79,7 @@
           type="button"
           class="btn-deactivate-main"
           :disabled="submitting"
-          @click="deactivateAlert"
+          @click="showDeactivateConfirm = true"
         >
           <CheckIcon v-if="!submitting" class="w-4 h-4" />
           <ArrowPathIcon v-else class="w-4 h-4 animate-spin" />
@@ -341,6 +341,18 @@
         </div>
       </div>
     </div>
+    <!-- Modal confirmación desactivar alerta -->
+    <ConfirmActionModal
+      :is-open="showDeactivateConfirm"
+      title="Desactivar Alerta Global"
+      message="¿Seguro que quieres desactivar la alerta global activa y devolver todas las pantallas LED a los horarios habituales?"
+      details="Los visitantes dejarán de ver el aviso urgente en menos de 30 segundos."
+      confirm-text="Sí, desactivar alerta"
+      variant="warning"
+      :loading="submitting"
+      @confirm="confirmDeactivateAlert"
+      @cancel="showDeactivateConfirm = false"
+    />
   </div>
 </template>
 
@@ -349,6 +361,7 @@ import { ref, computed, onMounted, type Component } from 'vue'
 import { useNotifications } from '@/composables/useNotifications'
 import { useAuthStore } from '@/stores/auth'
 import { getApiBaseUrl } from '@/utils/api'
+import ConfirmActionModal from '@/components/ConfirmActionModal.vue'
 import {
   ArrowPathIcon,
   ExclamationTriangleIcon,
@@ -396,6 +409,12 @@ const historyTotal = ref(0)
 const alertMessage = ref('')
 const alertType = ref<'emergency' | 'warning' | 'info'>('warning')
 const showConfirmation = ref(false)
+const showDeactivateConfirm = ref(false)
+
+const confirmDeactivateAlert = async () => {
+  await deactivateAlert()
+  showDeactivateConfirm.value = false
+}
 
 const hasActiveAlert = computed(() => activeAlert.value !== null)
 const canActivateAlert = computed(() => alertMessage.value.trim().length >= 10)
