@@ -22,6 +22,7 @@ from app.dependencies import get_current_active_user, get_current_admin_user
 from app.models.event import ScheduledEvent
 from app.models.settings import GlobalSettings
 from app.models.show import Show
+from app.services.config_service import ConfigService
 from app.services.vnnox_service import VnnoxApiError, VnnoxConfigError, VnnoxService
 
 logger = logging.getLogger(__name__)
@@ -35,6 +36,7 @@ router = APIRouter(
 SCHEDULE_PLAN_KEY = "vnnox_schedule_plan"
 TIME_SYNC_CONFIG_KEY = "vnnox_time_sync_config"
 BRIGHTNESS_CONFIG_KEY = "vnnox_brightness_config"
+ROTATION_AUTO_SUSPEND_KEY = "vnnox_rotation_auto_suspend"
 
 DEFAULT_BRIGHTNESS_CONFIG: Dict[str, Any] = {
     "scope": "all_online",  # "all_online" | "plan_only"
@@ -1199,6 +1201,215 @@ async def sync_weekly_plan_to_vnnox(
     }
 
 
+async def _load_rotation_auto_suspend_state(db: AsyncSession) -> Dict[str, Any]:
+    stmt = select(GlobalSettings).where(GlobalSettings.key == ROTATION_AUTO_SUSPEND_KEY)
+    res = await db.execute(stmt)
+    setting = res.scalar_one_or_none()
+    default_state: Dict[str, Any] = {
+        "suspended": False,
+        "player_ids": [],
+        "suspended_at": None,
+        "reopened_at": None,
+    }
+    if setting and isinstance(setting.value, dict):
+        default_state.update(setting.value)
+    return default_state
+
+
+async def _save_rotation_auto_suspend_state(db: AsyncSession, data: Dict[str, Any]) -> Dict[str, Any]:
+    stmt = select(GlobalSettings).where(GlobalSettings.key == ROTATION_AUTO_SUSPEND_KEY)
+    res = await db.execute(stmt)
+    setting = res.scalar_one_or_none()
+    if setting:
+        setting.value = data
+        setting.updated_by = "auto-scheduler"
+        setting.updated_at = func.now()
+    else:
+        setting = GlobalSettings(
+            key=ROTATION_AUTO_SUSPEND_KEY,
+            value=data,
+            description="Estado de suspensión automática VNNOX cuando la rotación de diapositivas no tiene contenido activo",
+            updated_by="auto-scheduler",
+        )
+        db.add(setting)
+    await db.commit()
+    return data
+
+
+def _is_slide_active_at(slide: Dict[str, Any], now_madrid: datetime) -> bool:
+    """Evalúa si una diapositiva (horario o imagen) está activa en la fecha/hora actual (Europe/Madrid)."""
+    if not isinstance(slide, dict) or not slide.get("enabled"):
+        return False
+
+    weekday_js = (now_madrid.weekday() + 1) % 7  # 0=Dom, 1=Lun, ..., 6=Sáb
+    today_str = now_madrid.date().isoformat()
+    hhmm = now_madrid.strftime("%H:%M")
+
+    days_mode = slide.get("days_mode") or "all"
+    if days_mode == "weekdays":
+        active_days = slide.get("active_days")
+        if isinstance(active_days, list) and weekday_js not in active_days:
+            return False
+    elif days_mode == "dates":
+        start_date = slide.get("start_date")
+        end_date = slide.get("end_date")
+        if start_date and today_str < start_date:
+            return False
+        if end_date and today_str > end_date:
+            return False
+
+    if slide.get("all_day"):
+        return True
+
+    effective_start = slide.get("start_time")
+    effective_end = slide.get("end_time")
+
+    if slide.get("per_day_hours") and isinstance(slide.get("day_schedules"), dict):
+        day_sched = slide["day_schedules"].get(str(weekday_js))
+        if isinstance(day_sched, dict) and day_sched.get("start_time") and day_sched.get("end_time"):
+            effective_start = day_sched["start_time"]
+            effective_end = day_sched["end_time"]
+
+    if not effective_start or not effective_end:
+        return True
+
+    return effective_start <= hhmm <= effective_end
+
+
+def _is_rotation_active_at(slides_cfg: Dict[str, Any], now_madrid: datetime) -> bool:
+    """Replica exactamente DisplayRotator.isRotationActiveNow() en backend."""
+    if not isinstance(slides_cfg, dict) or slides_cfg.get("enabled") is False:
+        return False
+
+    mode = slides_cfg.get("rotation_days_mode") or "always"
+    if mode == "disabled":
+        return False
+
+    if mode == "specific_days":
+        weekday_js = (now_madrid.weekday() + 1) % 7
+        active_days = slides_cfg.get("rotation_active_days")
+        if isinstance(active_days, list) and weekday_js not in active_days:
+            return False
+        if (
+            not slides_cfg.get("rotation_all_day")
+            and slides_cfg.get("rotation_start_time")
+            and slides_cfg.get("rotation_end_time")
+        ):
+            hhmm = now_madrid.strftime("%H:%M")
+            if hhmm < slides_cfg["rotation_start_time"] or hhmm > slides_cfg["rotation_end_time"]:
+                return False
+
+    return True
+
+
+def _has_active_rotation_content(slides_cfg: Dict[str, Any], now_madrid: datetime) -> bool:
+    """
+    Devuelve True si hay al menos un elemento activo en la rotación (horario iframe o imagen),
+    o si la rotación está pausada manualmente (en cuyo caso se muestra el horario fijo).
+    Devuelve False si la rotación está activa pero NO queda ningún elemento programado en esta franja.
+    """
+    if not _is_rotation_active_at(slides_cfg, now_madrid):
+        return True
+
+    items = slides_cfg.get("items")
+    if isinstance(items, list) and len(items) > 0:
+        return any(_is_slide_active_at(item, now_madrid) for item in items)
+
+    # Fallback a estructura legacy { schedule_slide, slides }
+    sched = slides_cfg.get("schedule_slide") or {}
+    if sched.get("enabled") is not False and _is_slide_active_at(sched, now_madrid):
+        return True
+    for s in (slides_cfg.get("slides") or []):
+        if _is_slide_active_at(s, now_madrid):
+            return True
+    return False
+
+
+async def _is_within_plan_open_window(db: AsyncSession, plan: Dict[str, Any], now_madrid: datetime) -> bool:
+    """Comprueba si hoy es día abierto en el Plan de Pantallas y estamos dentro de su horario encendido."""
+    day_cfg = await _compute_day_schedule(db, now_madrid.date(), plan)
+    if not day_cfg.get("active"):
+        return False
+    open_t = (day_cfg.get("open_time") or "09:00")[:5]
+    close_t = (day_cfg.get("close_time") or "22:00")[:5]
+    hhmm = now_madrid.strftime("%H:%M")
+    return open_t <= hhmm < close_t
+
+
+async def _sync_rotation_empty_screen_power(db: AsyncSession, plan: Dict[str, Any], now_madrid: datetime) -> None:
+    """
+    Si el Plan de Pantallas mantiene las pantallas encendidas pero la rotación de imágenes/horarios
+    ya no tiene ningún elemento activo en esta franja, apaga físicamente (CLOSE) las pantallas en VNNOX.
+    Cuando vuelva a haber contenido activo dentro del horario del plan, las vuelve a encender (OPEN).
+    Nunca enciende pantallas marcadas en apagado permanente.
+    """
+    plan_player_ids = list(plan.get("player_ids") or [])
+    if not plan_player_ids:
+        return
+
+    perm_suspended = set(plan.get("permanently_suspended_ids") or [])
+    eligible_ids = [pid for pid in plan_player_ids if pid not in perm_suspended]
+    if not eligible_ids:
+        return
+
+    slides_cfg = await ConfigService(db).get_slides_config()
+    has_content = _has_active_rotation_content(slides_cfg, now_madrid)
+    in_open_window = await _is_within_plan_open_window(db, plan, now_madrid)
+    auto_state = await _load_rotation_auto_suspend_state(db)
+    now_hhmm = now_madrid.strftime("%H:%M")
+
+    # Caso 1: Estamos dentro del horario del plan pero no hay ninguna diapositiva ni horario activo -> APAGAR (CLOSE)
+    if in_open_window and not has_content and not auto_state.get("suspended"):
+        players_data = await VnnoxService.get_players(start=0, count=100)
+        online_set = {
+            p["player_id"] for p in players_data.get("players", []) if p.get("online")
+        }
+        targets = [pid for pid in eligible_ids if pid in online_set]
+        if targets:
+            await VnnoxService.set_screen_status(player_ids=targets, status="CLOSE")
+            auto_state["suspended"] = True
+            auto_state["player_ids"] = targets
+            auto_state["suspended_at"] = now_madrid.isoformat()
+            await _save_rotation_auto_suspend_state(db, auto_state)
+            logger.info(
+                "[VNNOX Scheduler] Rotación sin contenido activo a las %s -> apagando (CLOSE) %d pantalla(s).",
+                now_hhmm,
+                len(targets),
+            )
+        return
+
+    # Caso 2: Estaban apagadas automáticamente por falta de contenido y vuelve a haber contenido activo -> ENCENDER (OPEN)
+    if auto_state.get("suspended") and has_content:
+        if in_open_window:
+            players_data = await VnnoxService.get_players(start=0, count=100)
+            online_set = {
+                p["player_id"] for p in players_data.get("players", []) if p.get("online")
+            }
+            prev_ids = auto_state.get("player_ids") or eligible_ids
+            targets = [
+                pid for pid in prev_ids
+                if pid in online_set and pid not in perm_suspended
+            ]
+            if targets:
+                await VnnoxService.set_screen_status(player_ids=targets, status="OPEN")
+                logger.info(
+                    "[VNNOX Scheduler] Rotación vuelve a tener contenido activo a las %s -> encendiendo (OPEN) %d pantalla(s).",
+                    now_hhmm,
+                    len(targets),
+                )
+        auto_state["suspended"] = False
+        auto_state["player_ids"] = []
+        auto_state["reopened_at"] = now_madrid.isoformat()
+        await _save_rotation_auto_suspend_state(db, auto_state)
+        return
+
+    # Caso 3: Ya salimos del horario del plan (cierre del parque) -> limpiar bandera para el día siguiente
+    if auto_state.get("suspended") and not in_open_window:
+        auto_state["suspended"] = False
+        auto_state["player_ids"] = []
+        await _save_rotation_auto_suspend_state(db, auto_state)
+
+
 async def vnnox_daily_sync_loop():
     """
     Tarea en segundo plano que comprueba cada 60s (hora Europe/Madrid) si ya corresponde
@@ -1264,6 +1475,12 @@ async def vnnox_daily_sync_loop():
                                 )
                         except Exception as ntp_exc:
                             logger.warning("[VNNOX Scheduler] Error en sincronización NTP automática: %s", ntp_exc)
+
+                    # Apagado automático VNNOX (CLOSE) si no queda ningún elemento activo en la rotación
+                    try:
+                        await _sync_rotation_empty_screen_power(db, plan, now_madrid)
+                    except Exception as rot_exc:
+                        logger.warning("[VNNOX Scheduler] Error comprobando apagado por rotación vacía: %s", rot_exc)
         except Exception as exc:
             logger.error("[VNNOX Scheduler] Error en ciclo automático: %s", exc)
 

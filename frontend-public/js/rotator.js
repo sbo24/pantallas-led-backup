@@ -295,10 +295,9 @@ class DisplayRotator {
             }
         }
 
-        // Si la lista quedó vacía (ninguna imagen ni horario activo en esta franja),
-        // poner la pantalla en negro puro (#000000) como si estuviera apagada
+        // Si la lista quedó vacía por seguridad, volver al horario
         if (list.length === 0) {
-            list.push({ type: 'blackout', title: 'Pantalla en negro', duration: 15 });
+            list.push({ type: 'schedule', title: 'Horarios', duration: 30 });
         }
 
         return list;
@@ -315,9 +314,7 @@ class DisplayRotator {
 
         console.log(`⏱️ Mostrando [${this.currentIndex + 1}/${this.playlist.length}]:`, currentItem);
 
-        if (currentItem.type === 'blackout') {
-            this.showBlackout();
-        } else if (currentItem.type === 'schedule') {
+        if (currentItem.type === 'schedule') {
             this.showSchedule();
         } else {
             this.showImageSlide(currentItem);
@@ -328,18 +325,6 @@ class DisplayRotator {
         this.rotationTimer = setTimeout(() => {
             this.startNextItem();
         }, durationMs);
-    }
-
-    showBlackout() {
-        // Ocultar tanto el iframe de horarios como la capa de imágenes -> fondo #000000 puro
-        if (this.elements.slideLayer) {
-            this.elements.slideLayer.style.opacity = '0';
-            this.elements.slideLayer.style.pointerEvents = 'none';
-        }
-        if (this.elements.scheduleFrame) {
-            this.elements.scheduleFrame.style.opacity = '0';
-            this.elements.scheduleFrame.style.pointerEvents = 'none';
-        }
     }
 
     showSchedule() {
